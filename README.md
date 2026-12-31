@@ -6,21 +6,78 @@
   </picture>
 </p>
 
-<p align="center"><strong>An agent harness for learning.</strong></p>
+<p align="center"><strong>LearnHarness + OpenCode: learn the concepts behind the code you are working on.</strong></p>
 
 <p align="center">
-  <a href="https://learnharness.ai">Download</a> ·
-  <a href="#how-it-works">How it works</a> ·
+  <a href="#run-it-in-your-browser">Run it</a> ·
+  <a href="#what-this-version-adds">What this version adds</a> ·
+  <a href="docs/opencode.md">OpenCode guide</a> ·
   <a href="docs/README.md">Documentation</a> ·
-  <a href="https://github.com/amosblomqvist/learnharness/issues">Issues</a> ·
-  <a href="https://discord.gg/5tCHHQEB2e">Discord</a>
+  <a href="#credit-and-license">Credit and license</a>
 </p>
+
+> [!NOTE]
+> **This is a fork of [LearnHarness](https://github.com/amosblomqvist/learnharness) by Amos Blomqvist and contributors.** The teaching method, the agents, the knowledge graph, the app, and nearly all of the code are theirs. This fork adds an OpenCode integration, repository-aware tutoring, a `/learn` hand-off from engineering sessions, and a record of what you have shown you understand. It is licensed under the same [AGPL-3.0](LICENSE). For the official app and desktop downloads, see [learnharness.ai](https://learnharness.ai).
 
 LearnHarness uses AI agents to plan and teach lessons from your current understanding to your goal. It builds a detailed picture of what you understand and how you reason. That picture is updated as you learn.
 
-Instead of just giving you an explanation, it uses your answers and thinking to decide what you need next. Teaching builds understanding one reasoning step at a time. Practice makes it usable. A persistent knowledge graph carries it across sessions.
+This version connects it to the work you are doing. You are deep in a codebase with OpenCode, hit a concept you don't really understand (Clang's `QualType`, say), type `/learn QualType`, and get a tutor that knows your repository, your branch, and what you were just doing. It teaches the concept against your own code, records what your answers show you understand, and sends you back to the same engineering session when you are done.
 
 ![LearnHarness teaching session](docs/assets/teaching-session.png)
+
+## Run it in your browser
+
+You need **Node 26**, **git**, and a native build environment (on Linux, `build-essential` and Python 3; on macOS, the Xcode command line tools). For the OpenCode features, install [OpenCode](https://opencode.ai) and sign in there.
+
+```bash
+git clone https://github.com/prakashaditya02/learnharness-opencode.git
+cd learnharness-opencode
+npm ci
+npm run plugins:setup
+npm run build
+npm start          # open http://localhost:3000
+```
+
+Then choose your models (**Set up your providers** above the composer):
+
+- **With OpenCode:** turn on **Settings → Providers → External CLI → OpenCode**, then pick OpenCode models for **Strong**, **Cheap**, and **Vision**. No API keys are needed; OpenCode handles sign-in and billing.
+- **Without OpenCode:** everything upstream supports still works: provider API keys, an installed Claude Code CLI, or a custom OpenAI-compatible endpoint, including a local model server. See [Getting started](docs/getting-started.md).
+
+Your chats, graph, and settings are stored in `data/` inside the folder (set `LH_DATA_DIR` to keep them elsewhere). The server listens on `localhost` only and has no login; see [development](docs/development.md#other-devices-on-your-network) before opening it to other devices. After pulling changes, run `npm run build` again before `npm start`.
+
+## What this version adds
+
+### OpenCode as a model provider
+
+Use the models you already have in OpenCode, including free ones, in every LearnHarness role. Models are read from OpenCode as they are, thinking levels map to OpenCode's model variants, and vision models receive your images. LearnHarness runs its turns in isolated OpenCode sessions with OpenCode's own tools turned off. It never reads or stores your OpenCode credentials, and its file tools refuse OpenCode's configuration folders.
+
+### Tutoring about your repository
+
+Attach a repository when you start a session (**Repository** on the new-session screen). The tutor gets a snapshot of the root, branch, latest commit, uncommitted changes, and your task. It reads your code and docs, cites `path:line`, connects the theory to the lines that implement it, and names prerequisites and related concepts the code depends on. It is read-only.
+
+### `/learn`: from engineering to learning and back
+
+Install the `/learn` command from the OpenCode settings once. Then, in any OpenCode session:
+
+```
+/learn QualType
+```
+
+The engineering agent summarizes what you were doing and opens a new teaching session in your browser, attached to that repository, with the concept ready in the composer. The session's repository card shows where you came from and the command that reopens the same OpenCode session (`cd <repo> && opencode -s <id>`), so you go back to engineering without losing context.
+
+### A cited record of what you understand
+
+As you answer, LearnHarness records, per knowledge-graph proposition, whether you have **demonstrated** it, shown it **partially**, or hold a **misconception** about it. Each verdict is judged only from your own answers, never from explanations you were given. Each one cites the answer it came from, and an answer graded wrong never counts as demonstrated. Propositions taught from your code are linked to the files and lines they came from. The graph's node card shows both (**What you've shown**, **In your code**), and the prober and practice agents use the record to build on what you know and address misconceptions directly.
+
+### A walkthrough
+
+1. In an OpenCode session in your LLVM checkout, you are adding a warning for `const` by-value parameters and reading `QualType::isConstQualified`.
+2. `/learn QualType` opens a LearnHarness session that knows the repository and your task.
+3. The prober checks what you already know with questions built from the real headers: what `ParmVarDecl` stores versus `FunctionProtoType`, and where the `const` of a typedef lives.
+4. You get the typedef case wrong; it is recorded as a misconception, citing your reasoning. The tutor walks through `TypedefType` and `QualType::withConst` in your checkout, and your next explanation is recorded as demonstrated.
+5. The repository card gives you `opencode -s <id>`; back in the engineering session you use `isLocalConstQualified()`.
+
+The full guide, with set-up details, limits, and troubleshooting, is [docs/opencode.md](docs/opencode.md).
 
 ## How it works
 
@@ -31,60 +88,38 @@ Instead of just giving you an explanation, it uses your answers and thinking to 
 
 **Think out loud.** The thinking fields let you explain your reasoning, uncertainties, and reactions in your own words. This is how the agent gets a detailed picture rather than just a record of right and wrong answers. You can type or use dictation.
 
-**Bring your files.** In the desktop app, attach PDFs, photos, or any other file with the paperclip, or drag them in. The file stays where it is: the message carries its path, and the agent reads it from there.
-
-The agent can also research questions in the background, create visual explanations, show your own images in the lesson and mark them up with arrows and labels (including figures it crops straight out of your PDFs, such as lecture slides), and build interactive demonstrations.
+The agent can also research questions in the background, create visual explanations, show your own images in the lesson and mark them up with arrows and labels (including figures it crops straight out of your PDFs), and build interactive demonstrations.
 
 ## Knowledge that carries forward
 
-What you are taught accumulates as propositions and reasoning chains: individual claims and the premises that lead to them. The graph shows this structure, with links back to the source sessions. You can also import notes.
+What you are taught accumulates as propositions and reasoning chains: individual claims and the premises that lead to them. The graph shows this structure, with links back to the source sessions. You can also import notes. Future teaching sessions can read the graph instead of starting from scratch, and practice sessions can draw their material from it.
 
-Future teaching sessions can read the graph instead of starting from scratch. Practice sessions can draw their material from it. It stores the ideas and their connections, not ratings of your ability.
+The graph itself stores ideas and their connections. In this version, what you have shown about each idea is kept in a separate, cited record beside it (see above), so a proposition is never marked as learned just because it was explained to you.
 
 ![LearnHarness knowledge graph](docs/assets/knowledge-graph.png)
 
-## Download and get started
-
-**[Download from learnharness.ai](https://learnharness.ai)** · [GitHub Releases](https://github.com/amosblomqvist/learnharness/releases)
-
-- **macOS (Apple Silicon):** signed and notarized DMG. Drag the app to Applications.
-- **Windows (x64):** run the installer. It is currently unsigned; Windows may show an “unknown publisher” or SmartScreen warning.
-- **Linux (x64 and arm64):** make the AppImage executable and open it, or install the Debian/Ubuntu `.deb`. Pick the `arm64` files on ARM machines.
-
-Choose your models, then start a session with what you want to understand. You can use provider API keys, supported subscription connections in the desktop app, an installed [Claude Code CLI](docs/claude-code.md), or a [custom OpenAI-compatible endpoint](docs/custom-providers.md), including a local model server. Dictation supports cloud services, a custom transcription server, and on-device Parakeet with an explicitly downloaded speech model.
-
-For optional web search, add a key under Settings → Providers → Search for Tavily, Brave, Exa, Firecrawl, hosted Ollama, or DeepSeek Search. DeepSeek Search sends queries to DeepSeek and uses your account balance. Adding a DeepSeek model key alone does not activate search.
-
-See [Getting started](docs/getting-started.md) for model setup, dictation, files, and notes imports, and [context, caching, and costs](docs/compaction-accounting.md) for advanced cache preferences.
-
-All three platforms support in-app updates.
-
 ## Your keys, your data
 
-- **Your keys and models.** No LearnHarness subscription or markup. Billing depends on your provider, CLI configuration, subscription, or local setup. The live cost meter estimates known API costs, not subscription, CLI, or custom-endpoint charges.
-- **Local storage.** Your chats, graph, settings, and API keys live on your machine. Learning records are plain files you can inspect.
+- **Your keys and models.** No subscription or markup. Billing depends on your provider, CLI, subscription, or local setup. The live cost meter estimates known API costs, not subscription, CLI (including OpenCode), or custom-endpoint charges.
+- **Local storage.** Your chats, graph, evidence, settings, and API keys live on your machine as plain files you can inspect.
 - **External services.** Models run through your configured providers. Model requests send the context needed for the task; web research and dictation also contact external services. Local storage does not mean offline processing.
-- **Inspectable behavior.** System prompts are visible and editable. The app is open source under the AGPL-3.0 license.
+- **Inspectable behavior.** System prompts are visible and editable.
 
-## Development and support
+## Development
 
 ```bash
-npm ci
-npm run plugins:setup
-npm run dev        # http://localhost:3000
-npm test           # fixtures and fake providers
+npm run dev        # http://localhost:3000, reloads on changes
+npm test           # fixtures and fake providers, in a throwaway data folder
+npm run typecheck
+npm run lint
 ```
 
-See the [documentation index](docs/README.md) for all guides, [development](docs/development.md) for setup and checks, [architecture](docs/architecture.md) for the runtime, [keyboard shortcuts](docs/keyboard.md), [themes](docs/themes.md) for the theme file format, and [desktop builds and releases](docs/desktop-release.md).
+See the [documentation index](docs/README.md), [development](docs/development.md) for setup and checks, and [architecture](docs/architecture.md) for the runtime. The desktop app and its release pipeline are upstream's ([desktop builds and releases](docs/desktop-release.md)); this fork is meant to be run from source in the browser, and `/learn` needs browser mode.
 
-For trusted local plugins, start with the [authoring guide and capability map](docs/plugin-authoring.md), or open **Settings → Community plugins → Download authoring skill** for the guide, examples and SDK in one ZIP. To publish a release ZIP for automatic Community catalog discovery, see [Get your plugin discovered](docs/plugin-authoring.md#get-your-plugin-discovered). Use [`examples/plugins/`](examples/plugins/) for small runnable templates, [`plugins/`](plugins/) for feature source projects, and the [host architecture](docs/plugin-architecture.md) for internals.
+For trusted local plugins, start with the [authoring guide](docs/plugin-authoring.md) and the templates in [`examples/plugins/`](examples/plugins/).
 
-Questions, bug reports, and feature requests: [GitHub Issues](https://github.com/amosblomqvist/learnharness/issues).
+## Credit and license
 
-Security vulnerabilities: report privately as described in [SECURITY.md](SECURITY.md), not in public issues.
+LearnHarness is created by [Amos Blomqvist](https://github.com/amosblomqvist) and [contributors](https://github.com/amosblomqvist/learnharness/graphs/contributors); the full upstream history is preserved in this repository. Report problems with the original app [upstream](https://github.com/amosblomqvist/learnharness/issues), and problems with the additions here in this repository's issues.
 
-## License
-
-[AGPL-3.0](LICENSE)
-
-The app is free and open forever. If we ever charge for anything, it will be for convenience — managed keys, hosting — never for features you can run locally.
+Licensed under the [GNU Affero General Public License v3.0](LICENSE), like the original. Third-party notices are in [docs/licenses](docs/licenses).
