@@ -119,6 +119,8 @@ Type checking needs more than the 2 GB heap limit Node picks on smaller machines
 
 Both test commands preload [`short-element-diffs.mjs`](../tests/helpers/short-element-diffs.mjs), which gives a failed `node:assert` comparison of DOM nodes or very large values a short message. Without it, Node prints and diffs both values in full, which can use up the machine's memory. A bare `tsx --test`, a plugin's own `npm test`, and the browser and Electron runs don't load it. To run a plugin's unit tests with it, name them from the repository root: `npm run test:file -- plugins/flashcards/tests/*.test.cjs`.
 
+Both test commands run through [`scripts/test.mjs`](../scripts/test.mjs), which points `LH_DATA_DIR` and `LH_AUTH_FILE` at a fresh temporary folder and deletes it afterwards, so tests never touch the learning data in `data/` or the repo-root `auth.json`. A test that sets either variable itself still wins.
+
 The suite requires no paid models or real sign-in. Some tests use temporary files, native processes, or local fake endpoints: deterministic does not mean every test is pure or cannot bind a loopback port. Inspect focused-suite setup before running beside a live app.
 
 [Golden fixtures](../tests/fixtures/golden-data/README.md) exercise saved records through production paths. Keep compatibility expectations with intentional format changes; do not hand-edit fixture content to make tests pass. [Standalone skill-reader tests](../tests/skills/README.md) run separately with Python and no app runtime.
