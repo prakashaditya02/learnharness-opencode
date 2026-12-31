@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { SettingsGroup, ThinSelect } from "./controls.tsx";
 import { SubscriptionConnections } from "./subscription-connections.tsx";
 import { ClaudeCodeInstallationStatus } from "./claude-code-status.tsx";
+import { OpenCodeServiceStatus } from "./opencode-status.tsx";
 import { AntigravityInstallationStatus } from "./antigravity-status.tsx";
 import { ProviderMenuList } from "./model-menu.tsx";
 import { useInteractionLayer, useInteractionLayers, useOptionalInteractionLayers } from "@/components/interaction-layers";
@@ -321,6 +322,7 @@ export function ProviderSections({ setup, engine, initialRow, navigationRequest,
 		<SettingsGroup label="External CLI" testid="group-external-cli">
 			<ClaudeCodeInstallationStatus onReadyChange={onClaudeReady} />
 			<AntigravityInstallationStatus />
+			<OpenCodeServiceStatus />
 		</SettingsGroup>
 		<SettingsGroup label="Model API keys" testid="group-provider-keys">
 			{loadFailed ? <p role="alert" className="text-xs text-error">Could not load keys. <button type="button" className="underline" onClick={() => void reload()}>Retry</button></p>

@@ -15,7 +15,7 @@ import {
 import { CUSTOM_PROVIDER } from "../core/auth-keys.ts";
 import { PATHS } from "../../config.ts";
 import { APP_IDENTITY, piEngineFor, type PiEngine } from "./models.ts";
-import { effectivePromptSegments, referencedPromptTexts, SAVED_SESSION_EVIDENCE_SEGMENT } from "./prompt-segments.ts";
+import { effectivePromptSegments, referencedPromptTexts, REPOSITORY_SEGMENT, SAVED_SESSION_EVIDENCE_SEGMENT } from "./prompt-segments.ts";
 import {
 	askUserQuestionTool,
 	createFreeTools,
@@ -38,6 +38,12 @@ import { createGrepSessionsTool, GREP_SESSIONS_TOOL } from "./tools/grep-session
 import type { SessionMemory } from "../core/session-evidence.ts";
 import { makeNarrationGuard, narrationGuardApplies, SEND_TO_USER_DELIVERY_RULE } from "./narration-guard.ts";
 import { createReadTool, readTool } from "./tools/read.ts";
+import { lsTool } from "./tools/ls.ts";
+import { findTool } from "./tools/find.ts";
+import { grepTool } from "./tools/grep.ts";
+import { withSourceBase } from "./tools/fs-shared.ts";
+import { createRepoStatusTool, REPO_STATUS_TOOL } from "./tools/repo.ts";
+import type { RepoAttachment } from "../core/contracts/repo.ts";
 import { quizInputObject, quizInputProblems } from "../core/question-core.ts";
 import { QUERY_SESSIONS_TOOL, QUESTION_TOOLS, TOGGLEABLE_TOOLS, type EnabledTools } from "../core/pending.ts";
 import type { PluginSessionKindPrompt, PluginToolContext } from "../core/plugins.ts";
@@ -80,8 +86,20 @@ export type AgentKind = SessionKindPhase;
  * New builtin names must join this catalog; actual turn tools are reserved too. */
 export const CONVERSATION_TOOL_NAMES = Object.freeze([
 	...QUESTION_TOOLS, ...TOGGLEABLE_TOOLS, QUERY_SESSIONS_TOOL, GREP_SESSIONS_TOOL, "probe_done", "read", "ls", "find", "grep",
-	"plan_init", "list_sessions", "list_propositions", "problem", "conclude", sendToUserTool.name,
+	"plan_init", "list_sessions", "list_propositions", "problem", "conclude", sendToUserTool.name, REPO_STATUS_TOOL,
 ] as const);
+
+const FILE_TOOL_NAMES: readonly string[] = [readTool.name, lsTool.name, findTool.name, grepTool.name];
+
+/** A session repository: every file tool resolves relative paths against the root, and repo_status joins. */
+function rootedAtRepository(tools: AgentTool<any, any>[], repo: RepoAttachment): AgentTool<any, any>[] {
+	return [
+		...tools.map((tool) => FILE_TOOL_NAMES.includes(tool.name)
+			? { ...tool, execute: ((...args: Parameters<AgentTool<any>["execute"]>) => withSourceBase(repo.root, () => tool.execute(...args))) as AgentTool<any>["execute"] }
+			: tool),
+		createRepoStatusTool(repo),
+	];
+}
 
 const SESSION_EVIDENCE_DEFAULTS = [
 	{ name: QUERY_SESSIONS_TOOL, create: (memory: SessionMemory) => createQuerySessionsTool(memory.query) },
@@ -101,10 +119,11 @@ function sessionEvidenceDefaults(phase: SessionKindPhase, enabled: boolean, delt
 
 /** Compose source/override segments in discovery order. Tool-gated doctrine
  * follows actual registration, including any override at that segment key. */
-export function composeInstructions(kind: AgentKind, switches?: Record<string, boolean>, hasSessionMemory = false): string {
+export function composeInstructions(kind: AgentKind, switches?: Record<string, boolean>, hasSessionMemory = false, hasRepository = false): string {
 	const segments = effectivePromptSegments(kind, switches ?? {});
 	return segments
 		.filter(segment => hasSessionMemory || segment.path !== SAVED_SESSION_EVIDENCE_SEGMENT)
+		.filter(segment => hasRepository || segment.path !== REPOSITORY_SEGMENT)
 		.map((s) => (s.enabled ? s.overrideText! : s.sourceText))
 		.map((t) => t.trim())
 		.filter(Boolean)
@@ -122,7 +141,8 @@ export function composeSessionKindInstructions(
 	// The fragment teaches both tools. Apply the same effective default-tool
 	// selection here (including for compaction's estimate) as in the registry.
 	const hasEvidencePair = sessionEvidenceDefaults(phase, evidence?.enabled === true, evidence?.toolDelta).length === SESSION_EVIDENCE_DEFAULTS.length;
-	const allowsSegment = (path: string) => hasEvidencePair || path !== SAVED_SESSION_EVIDENCE_SEGMENT;
+	// Repositories attach to native teach/practice sessions only.
+	const allowsSegment = (path: string) => (hasEvidencePair || path !== SAVED_SESSION_EVIDENCE_SEGMENT) && path !== REPOSITORY_SEGMENT;
 	let texts: string[];
 	if (typeof prompt === "string") {
 		const shared = effectivePromptSegments(phase, switches).filter((s) => s.shared && allowsSegment(s.path));
@@ -205,6 +225,8 @@ export interface AgentBuildOptions {
 	toolToggles?: EnabledTools;
 	/** Host read ports supplied together, only for main session turns. */
 	sessionMemory?: SessionMemory;
+	/** Native teach/practice turns: the session's repository. */
+	repo?: RepoAttachment;
 	/** Per-segment system-prompt override SWITCHES (the settings record's
 	 *  agent.prompts map, absent key = off — same keys the settings routes
 	 *  and effectivePromptSegments use). Provided → the prompt composes
@@ -390,15 +412,17 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 	const pendingPose = selectedPractice && practice.gate.selected;
 	const allowed = pendingPose ? tools.filter(tool => tool.name !== PRACTICE_PROBLEM_TOOL && tool.name !== PRACTICE_CONCLUDE_TOOL) : tools;
 	const phaseTools = kindTools || selectedPractice ? applySessionKindToolDelta(allowed, kindTools ?? {}, kind, !!selectedPractice) : allowed;
+	const repo = opts.tools === undefined && kind !== "free" && opts.sessionKind?.prompts === undefined ? opts.repo : undefined;
 	// Bind native read and preserve the kind/model-aware Claude output gate
 	// before resolving additive plugins. Explicit registries remain caller-owned.
 	const memory = opts.tools === undefined && opts.chatId && opts.toolToggles?.[QUERY_SESSIONS_TOOL] !== false
 		? opts.sessionMemory : undefined;
 	const evidenceTools = memory ? sessionEvidenceDefaults(kind, true, kindTools).map(tool => tool.create(memory)) : [];
+	const modelTools = phaseTools.map((tool) => tool.name === "read" && tool.execute === readTool.execute
+		? { ...tool, execute: createReadTool(engine.model).execute as AgentTool<any>["execute"] }
+		: tool);
 	const builtinTools = [
-		...phaseTools.map((tool) => tool.name === "read" && tool.execute === readTool.execute
-			? { ...tool, execute: createReadTool(engine.model).execute as AgentTool<any>["execute"] }
-			: tool),
+		...(repo ? rootedAtRepository(modelTools, repo) : modelTools),
 		...(sendToUserApplies(kind, engine.model, opts.tools !== undefined)
 			? [withArgumentHeal(sendToUserTool)]
 			: []),
@@ -407,8 +431,8 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 	const kindPrompt = opts.sessionKind?.prompts?.[kind];
 	const composedPrompt = kindPrompt !== undefined
 		? composeSessionKindInstructions(kind, kindPrompt, opts.promptSwitches, { enabled: !!memory, toolDelta: kindTools })
-		: opts.promptSwitches || memory
-			? composeInstructions(kind, opts.promptSwitches, evidenceTools.length === SESSION_EVIDENCE_DEFAULTS.length)
+		: opts.promptSwitches || memory || repo
+			? composeInstructions(kind, opts.promptSwitches, evidenceTools.length === SESSION_EVIDENCE_DEFAULTS.length, !!repo)
 			: composedInstructions[kind]!;
 	const builtinPrompt = narrationGuard ? `${composedPrompt}\n\n---\n\n${SEND_TO_USER_DELIVERY_RULE}` : composedPrompt;
 	const contributions = opts.tools === undefined && opts.chatId && opts.pluginContributions

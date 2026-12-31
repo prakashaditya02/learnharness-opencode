@@ -12,6 +12,7 @@
 import { ModelsNotConfiguredError, ProviderKeyMissingError } from "@/src/core";
 import {
 	extraction,
+	learnerEvidenceAfter,
 	ExtractionStageUnavailableError,
 	formatExtractionError,
 	getChat,
@@ -106,6 +107,7 @@ export async function POST(request: Request) {
 		void started.done.catch((err: unknown) => {
 			console.error(`[chat ${chatId}] manual extraction failed:`, err);
 		});
+		learnerEvidenceAfter(chatId, started.done);
 		return Response.json({ started: true }, { status: 202 });
 	} catch (err: unknown) {
 		if (err instanceof ModelsNotConfiguredError) {

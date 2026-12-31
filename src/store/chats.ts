@@ -20,6 +20,7 @@ import { sameAntigravityResume, validAntigravityResume, type AntigravityResumeRe
 import type { LhMessage } from "../core/native-messages.ts";
 import { activeProblemOf, danglingQuestionOf } from "../core/native-messages.ts";
 import { phaseAt3Lh } from "../core/phases.ts";
+import { isEngineeringContext, isRepoAttachment, type EngineeringContext, type RepoAttachment } from "../core/contracts/repo.ts";
 import { removeLeftoverTemps, writeFileAtomicSync } from "./atomic-write.ts";
 
 function chatFile(id: string): string {
@@ -169,6 +170,8 @@ function getStoredChat(id: string): StoredChatWithSideResume | null {
 		return null;
 	}
 	if (!validAntigravityResume(record.antigravityResume, record.messages?.length ?? 0)) delete record.antigravityResume;
+	if (record.repo !== undefined && (!isRepoAttachment(record.repo) || !path.isAbsolute(record.repo.root))) delete record.repo;
+	if (record.engineering !== undefined && !isEngineeringContext(record.engineering)) delete record.engineering;
 	for (const thread of record.sideChats ?? []) if (!validAntigravityResume(thread.antigravityResume, thread.messages?.length ?? 0)) delete thread.antigravityResume;
 	return record;
 }
@@ -264,7 +267,7 @@ function listChats(projectMessages?: (record: StoredChatRecord) => readonly LhMe
 						console.error(`[chat ${id}] expected updatedAt to be a string — skipping summary`);
 						return null;
 					}
-					const { messages, tree, turns, extractions, imageSnapshots: _imageSnapshots, sideChats: _sideChats, sessionKindBinding: _sessionKindBinding, antigravityResume: _antigravityResume, hasRecord: _hasRecord, ...summary } = record as StoredChatRecord & { hasRecord?: unknown };
+					const { messages, tree, turns, extractions, imageSnapshots: _imageSnapshots, sideChats: _sideChats, sessionKindBinding: _sessionKindBinding, antigravityResume: _antigravityResume, repo: _repo, engineering: _engineering, hasRecord: _hasRecord, ...summary } = record as StoredChatRecord & { hasRecord?: unknown };
 					const projected = projectMessages?.(record) ?? messages;
 					return {
 						// turns and extractions stay out of the list payload (list =
@@ -397,6 +400,16 @@ function saveSettings(id: string, settings: ChatSettings): void {
 	writeChat(record, "metadata");
 }
 
+function saveRepo(id: string, repo: RepoAttachment, engineering?: EngineeringContext): void {
+	const record = getStoredChat(id);
+	if (!record) throw new Error(`Chat not found: ${id}`);
+	if (!isRepoAttachment(repo) || !path.isAbsolute(repo.root)) throw new Error("Invalid repository attachment");
+	if (engineering !== undefined && !isEngineeringContext(engineering)) throw new Error("Invalid engineering context");
+	record.repo = { root: repo.root, ...(repo.task ? { task: repo.task } : {}) };
+	if (engineering) record.engineering = { ...engineering };
+	writeChat(record, "metadata");
+}
+
 /** Rename a session (the header's click-to-edit title, 2026-09-17). Like
  * saveSettings, a rename is NOT conversation activity: updatedAt stays put
  * so sidebar order never churns. Same fallback as createChat — the empty
@@ -487,6 +500,7 @@ export const chatStore: ChatStore = {
 	saveImageSnapshot,
 	saveTree,
 	saveSettings,
+	saveRepo,
 	renameChat,
 	deleteChat,
 	appendTurnUsage,

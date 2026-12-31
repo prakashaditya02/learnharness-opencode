@@ -18,6 +18,7 @@ import { modelsNotConfigured, providerKeyMissing as providerKeyMissingEnvelope }
 import { piEngineForSpec, type PiEngine } from "../agent/models.ts";
 import { isSubscriptionProvider } from "../agent/subscription-connections.ts";
 import { ANTIGRAVITY_PROVIDER } from "../core/contracts/antigravity.ts";
+import { OPENCODE_PROVIDER } from "../core/contracts/opencode.ts";
 import { usageWasAdmitted } from "../agent/subscription-request-cycle.ts";
 import { composeSideChatInstructions, nativeSideLessonHandoff, sideNativeMessages, streamSideAnswer } from "../agent/side-chat.ts";
 import { closeLiveAcpSession, commitLiveAcpSession, verifyAcpResumePrefix, type RunAcpBinary } from "../agent/antigravity/acp-agent.ts";
@@ -431,7 +432,7 @@ async function productionEngineFor(record: ChatRecord): Promise<SideEngine | Res
 	const available = (current: ChatRecord | null) => sessionKindStillCurrent(sessionKind, record, current);
 	const spec = resolveSideQuestionSpec(record.settings, stores.settingsStore.readSettings());
 	if (!spec) return Response.json(modelsNotConfigured(["strong"]), { status: 503 });
-	if (isSubscriptionProvider(spec.provider) || spec.provider === ANTIGRAVITY_PROVIDER) await refreshConnectionCatalog(spec.provider);
+	if (isSubscriptionProvider(spec.provider) || spec.provider === ANTIGRAVITY_PROVIDER || spec.provider === OPENCODE_PROVIDER) await refreshConnectionCatalog(spec.provider);
 	if (!providerKeyPresent(spec.provider)) return Response.json(providerKeyMissingEnvelope(spec.provider, ["strong"]), { status: 503 });
 	try {
 		let denied = false;

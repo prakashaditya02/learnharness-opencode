@@ -9,6 +9,7 @@
 import { chatStore } from "../store/chats.ts";
 import { graphStore } from "../store/graph.ts";
 import { graphCoverage } from "../store/coverage.ts";
+import { evidenceStore } from "../store/evidence.ts";
 import { sourceOrganizationStore } from "../store/source-organization.ts";
 import { jobStore } from "../store/jobs.ts";
 import { settingsStore } from "../store/settings.ts";
@@ -24,6 +25,8 @@ export const stores = {
 	 *  (data/graph/coverage.jsonl; session/record kinds, stage A). Plugin
 	 *  record kinds bring their own — see server/record-kinds.ts. */
 	coverage: graphCoverage,
+	/** Learner evidence and repository applications (data/graph, additive). */
+	evidenceStore,
 	sourceOrganizationStore,
 	jobStore,
 	settingsStore,

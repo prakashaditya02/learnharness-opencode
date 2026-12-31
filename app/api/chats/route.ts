@@ -1,6 +1,6 @@
 import { chainsForSelection, formatChainLine } from "@/src/core";
-import { isPluginSessionKindId, newGraphContextMessage, type ChatListItem, type GraphContextPick } from "@/src/core";
-import { compactionInFlight, createBoundPluginSession, createChat, isTurnRunning, listChats, readSettingsRecord, stores, titleFromPrompt } from "@/src/server";
+import { isPluginSessionKindId, newGraphContextMessage, newRepoContextMessage, type ChatListItem, type GraphContextPick, type LhMessage } from "@/src/core";
+import { compactionInFlight, createBoundPluginSession, createChat, isTurnRunning, listChats, prepareEngineeringContext, prepareRepoAttachment, readSettingsRecord, stores, titleFromPrompt } from "@/src/server";
 
 /** The session picker's list: record-derived summaries (phase, pending
  *  question) + live liveness — a running turn marks the session busy
@@ -19,7 +19,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; graphContext?: unknown } | null;
+	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; graphContext?: unknown; repo?: unknown; engineering?: unknown } | null;
 	if (body === null) return Response.json({ error: "Invalid JSON body" }, { status: 400 });
 	const title = typeof body.title === "string" ? body.title : "";
 	// Practice sessions (owner, 2026-10-04): kind "practice" marks the
@@ -28,6 +28,25 @@ export async function POST(req: Request) {
 	// ACTIVE plugin session kind's full id; anything else is refused.
 	const sessionUnavailable = () => Response.json({ error: "Unknown or unavailable session kind", code: "session-kind-unavailable" }, { status: 400 });
 	const chatTitle = titleFromPrompt(title || "Untitled session");
+	// The learner's repository (teach/practice only) is checked before the
+	// session exists, so a bad folder never leaves an empty session behind.
+	let attached: Awaited<ReturnType<typeof prepareRepoAttachment>> | undefined;
+	if (body.repo !== undefined) {
+		if (body.kind !== undefined && body.kind !== "teach" && body.kind !== "practice") {
+			return Response.json({ error: "A repository can only be attached to teach and practice sessions", code: "repo-invalid" }, { status: 400 });
+		}
+		attached = await prepareRepoAttachment(body.repo);
+		if (!attached.ok) return Response.json({ error: attached.error, code: "repo-invalid" }, { status: 400 });
+	}
+	// The `/learn` hand-off: teach sessions with a repository only.
+	let handoff: Awaited<ReturnType<typeof prepareEngineeringContext>> | undefined;
+	if (body.engineering !== undefined) {
+		if (!attached?.ok || (body.kind !== undefined && body.kind !== "teach")) {
+			return Response.json({ error: "Engineering context needs a teach session with a repository", code: "engineering-invalid" }, { status: 400 });
+		}
+		handoff = await prepareEngineeringContext(body.engineering, attached.repo.root);
+		if (!handoff.ok) return Response.json({ error: handoff.error, code: "engineering-invalid" }, { status: 400 });
+	}
 	let chat;
 	if (body.kind === undefined || body.kind === "teach" || body.kind === "practice") {
 		chat = createChat(chatTitle, body.kind === "practice" ? "practice" : undefined);
@@ -69,13 +88,20 @@ export async function POST(req: Request) {
 					)
 					.slice(0, 64)
 			: [];
+	const opening: LhMessage[] = [];
+	if (attached?.ok) {
+		const engineering = handoff?.ok ? handoff.engineering : undefined;
+		stores.chatStore.saveRepo(chat.id, attached.repo, engineering);
+		opening.push(newRepoContextMessage(attached.snapshot, engineering));
+	}
 	if (picks.length > 0) {
 		const byId = new Map(stores.graphStore.readNodes().map((n) => [n.id, n]));
 		const pickedNodes = picks.map((p) => byId.get(p.id)).filter((n) => n !== undefined);
 		const chainLines = chainsForSelection(pickedNodes, stores.graphStore.readChains()).map((c) =>
 			formatChainLine(c, Object.fromEntries(byId)),
 		);
-		stores.chatStore.saveMessages(chat.id, [newGraphContextMessage(picks, chainLines)]);
+		opening.push(newGraphContextMessage(picks, chainLines));
 	}
+	if (opening.length > 0) stores.chatStore.saveMessages(chat.id, opening);
 	return Response.json({ id: chat.id, title: chat.title });
 }

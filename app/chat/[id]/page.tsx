@@ -11,9 +11,9 @@ export default async function ChatPage({
 	searchParams,
 }: {
 	params: Promise<{ id: string }>;
-	searchParams: Promise<{ prompt?: string }>;
+	searchParams: Promise<{ prompt?: string; draft?: string }>;
 }) {
-	const [{ id }, { prompt }] = await Promise.all([params, searchParams]);
+	const [{ id }, { prompt, draft }] = await Promise.all([params, searchParams]);
 	const initial = getChat(id);
 	if (!initial) notFound();
 	const needsHost = initial.kind !== undefined && initial.kind !== "teach" && initial.kind !== "practice";
@@ -48,6 +48,7 @@ export default async function ChatPage({
 			initialError={turnFailure(chat.id)}
 			initialConfigured={slotsConfigured(record?.models)}
 			initialPrompt={prompt}
+			initialDraft={typeof draft === "string" ? draft.slice(0, 2000) : undefined}
 			// A teacher turn that outlived its client: the remounted view must
 			// attach (busy shimmer + poll), never resurrect the stale record.
 			initiallyInFlight={inFlight}

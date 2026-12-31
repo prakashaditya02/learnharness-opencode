@@ -83,6 +83,7 @@ describe("GraphChromeRow — the empty-graph ruling (owner, 2026-09-25)", () => 
 					case "/api/graph/render-settings": return Response.json({});
 					case "/api/graph/status": return Response.json({ runs: [] });
 					case "/api/graph/costs": return Response.json(null);
+					case "/api/graph/understanding": return Response.json({ understanding: {}, applications: {} });
 					case "/api/graph/sources": return new Response(null, { status: 503 });
 					default: throw new Error(`Unexpected fixture fetch: ${input}`);
 				}
@@ -162,6 +163,7 @@ describe("GraphChromeRow — the empty-graph ruling (owner, 2026-09-25)", () => 
 					case "/api/graph/render-settings": return Response.json({});
 					case "/api/graph/status": return Response.json({ runs: [] });
 					case "/api/graph/costs": return Response.json(null);
+					case "/api/graph/understanding": return Response.json({ understanding: {}, applications: {} });
 					case "/api/graph/sources": return new Response(null, { status: 503 });
 					case "/api/chats": quietReads++; return Response.json({ chats: [] });
 					default: unexpected.push(String(input)); return new Response(null, { status: 503 });

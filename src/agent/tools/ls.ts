@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { Type } from "typebox";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { serverExecute } from "../tool-execute.ts";
-import { capOutput, formatSize, MAX_OUTPUT_BYTES, resolveSourcePath, sourceSearchRoots } from "./fs-shared.ts";
+import { capOutput, currentSourceBase, formatSize, MAX_OUTPUT_BYTES, resolveSourcePath, sourceSearchRoots } from "./fs-shared.ts";
 import { resolvePolicy } from "./file-access.ts";
 
 /**
@@ -32,7 +32,7 @@ export const lsTool: AgentTool<typeof lsInput> = {
 	parameters: lsInput,
 	execute: serverExecute("ls", lsInput, async (input) => {
 		const policy = resolvePolicy();
-		if (!input.path && policy.restricted) {
+		if (!input.path && policy.restricted && !currentSourceBase()) {
 			const { roots, notices } = sourceSearchRoots(undefined, policy);
 			const limit = Math.max(0, input.limit ?? DEFAULT_LIMIT);
 			const { content, truncated } = capOutput(["Allowed folders:", ...roots.slice(0, limit)]);

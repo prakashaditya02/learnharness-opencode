@@ -86,7 +86,7 @@ import { useSessionPlanOpening } from "./session-plan-opening";
 import { MermaidOverlay, SessionMermaidContext, type SessionImage, type TikzFocus } from "@/components/session-overlay";
 import { AbortTurnDialog, type AbortMode } from "@/components/abort-turn-dialog";
 import { ArrowRightIcon, ListTreeIcon, MessageCircleQuestionIcon, WaypointsIcon } from "lucide-react";
-import type { PlanBlockData } from "@/src/core";
+import type { PlanBlockData, RepoContextDetails } from "@/src/core";
 import { QuestionDock } from "@/components/question-dock";
 import { PluginQuestionDockContent } from "./plugin-question-dock";
 import { PluginQuestionPart, pluginQuestionTranscript } from "./plugin-question-part";
@@ -119,6 +119,7 @@ import { readPluginProblemSubmission, pluginProblemById } from "@/src/core";
 import { PluginPracticeConclusion } from "./plugin-practice-conclusion";
 import { ThinkingCard, ProblemCard, type PracticeThinkingData } from "@/components/practice-cards";
 import { GraphContextCard, type GraphContextData } from "@/components/graph-context-card";
+import { RepoContextCard } from "@/components/repo-context-card";
 import { TopBar } from "@/components/top-bar";
 import { PluginSessionTopBarActions } from "@/components/plugin-chrome";
 import { usePluginShortcutPage } from "@/components/plugin-shortcuts";
@@ -287,6 +288,7 @@ export function Chat({
 	initialJobs,
 	initialError,
 	initialPrompt,
+	initialDraft,
 	initiallyInFlight,
 	initiallyCompacting = false,
 	initialConfigured = false,
@@ -318,6 +320,9 @@ export function Chat({
 	pluginRecordBoundPractice?: boolean;
 	hasRecord?: boolean;
 	initialPrompt?: string;
+	/** `?draft=` (the `/learn` hand-off): fills the composer of a session
+	 *  with no conversation yet, without sending. */
+	initialDraft?: string;
 	/** A teacher turn is running server-side but attached to no client
 	 * (navigated away mid-turn, returned while in flight). */
 	initiallyInFlight?: boolean;
@@ -1069,6 +1074,10 @@ export function Chat({
 				const imageDraft = entry?.imageDraft;
 				const missingImages = !imageDraft && !!entry?.imageCount;
 				const prompt = entry && (imageDraft || missingImages) ? entry.text : initialPrompt || entry?.text || "";
+				if (!prompt && !imageDraft && !missingImages && initialDraft?.trim() && initialPromptOwed(initialMessages, initialDraft)) {
+					applyText(initialDraft);
+					return;
+				}
 				if (!initialPromptOwed(initialMessages, prompt, missingImages || !!imageDraft?.images.length)) {
 					if (initialMessages.some(m => m.role === "user" || m.role === "assistant")) clearOpeningPrompt(chatId);
 					return;
@@ -1087,7 +1096,7 @@ export function Chat({
 				deliverOpeningPrompt(prompt, { imageDraft, captureImages: openingImages ? () => openingImages : undefined });
 			},
 		);
-	}, [chatId, initialPrompt, initialMessages, initiallyInFlight, surfaceTarget, deliverOpeningPrompt, applyText, composerClipboard]);
+	}, [chatId, initialPrompt, initialDraft, initialMessages, initiallyInFlight, surfaceTarget, deliverOpeningPrompt, applyText, composerClipboard]);
 
 	useEffect(() => {
 		if (!hasConfirmedConversation) return;
@@ -2192,6 +2201,7 @@ export function Chat({
 				let author: PluginTranscriptEntry["author"];
 				switch (part.type) {
 					case "data-graph-context": node = <GraphContextCard data={part.data as GraphContextData} />; actionKind = "other"; break;
+					case "data-repo-context": node = <RepoContextCard data={part.data as RepoContextDetails} />; actionKind = "other"; break;
 					case "data-compaction":
 						node = <CompactionMomentDivider data={part.data as CompactionDividerData} />; flowKind = "work"; actionKind = "notice"; break;
 					case "data-compaction-cut":

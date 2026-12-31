@@ -468,6 +468,14 @@ function projectMarker(marker: LhMarkerMessage, messageIndex: number, out: LhVie
 			});
 			return;
 		}
+		case "repo-context": {
+			out.push({
+				id: marker.id,
+				role: "user",
+				parts: [{ type: "data-repo-context", id: `rc_${marker.id}`, data: marker.details }],
+			});
+			return;
+		}
 		case "probe-handoff": {
 			out.push({
 				id: marker.id,

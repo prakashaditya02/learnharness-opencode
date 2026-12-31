@@ -570,6 +570,8 @@ export interface UserSettings {
 	claudeCode?: { enabled?: boolean };
 	/** Explicit app-wide opt-in for Antigravity ACP CLI; absent/invalid is off. */
 	antigravity?: { enabled?: boolean };
+	/** Explicit app-wide opt-in for the local OpenCode runtime; absent/invalid is off. */
+	opencode?: { enabled?: boolean };
 	agent?: AgentSettings;
 	/** The strong/cheap/vision model slots (model slots wave, 2026-09-20). */
 	models?: ModelsSettings;
@@ -993,6 +995,12 @@ export function sanitizeUserSettings(raw: unknown): UserSettings | null {
 	if (r.antigravity !== undefined) {
 		const raw = r.antigravity;
 		out.antigravity = raw !== null && typeof raw === "object" && !Array.isArray(raw)
+			&& typeof (raw as Record<string, unknown>).enabled === "boolean"
+			? { enabled: (raw as { enabled: boolean }).enabled } : {};
+	}
+	if (r.opencode !== undefined) {
+		const raw = r.opencode;
+		out.opencode = raw !== null && typeof raw === "object" && !Array.isArray(raw)
 			&& typeof (raw as Record<string, unknown>).enabled === "boolean"
 			? { enabled: (raw as { enabled: boolean }).enabled } : {};
 	}

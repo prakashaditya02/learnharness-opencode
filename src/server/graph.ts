@@ -11,6 +11,7 @@ import {
 } from "../core/graph-deletion.ts";
 import { extractionStatuses } from "../agent/subagents/extraction.ts";
 import { stores } from "./stores.ts";
+import { forgetEvidenceOfNode, learnerUnderstanding, type LearnerUnderstandingView } from "./learner-evidence.ts";
 import { callCost } from "./pricing.ts";
 
 /**
@@ -23,6 +24,12 @@ export function graphView(): GraphSnapshot {
 	const organization = stores.sourceOrganizationStore.read();
 	const names = Object.fromEntries(Object.entries(organization.placements).flatMap(([id, p]) => p.name === undefined ? [] : [[id, p.name]]));
 	return graphSnapshot(stores, names);
+}
+
+/** What the learner has shown per proposition, and where each lives in his
+ *  repositories (GET /api/graph/understanding). */
+export function graphUnderstanding(): LearnerUnderstandingView {
+	return learnerUnderstanding(stores);
 }
 
 /** The graph view's cost surface (GET /api/graph/costs — the 2026-09 cost
@@ -61,6 +68,8 @@ export function graphRevision(): number {
 		LEDGER_FILES.chains,
 		LEDGER_FILES.sessions,
 		LEDGER_FILES.coverage,
+		LEDGER_FILES.evidence,
+		LEDGER_FILES.applications,
 		POSITIONS_FILE,
 	]) {
 		try {
@@ -118,6 +127,7 @@ export function deleteGraphNode(nodeId: string): NodeDeleteOutcome {
 	if (stats === null) {
 		return { ok: false, status: 404, code: "not_found", error: "No such node" };
 	}
+	forgetEvidenceOfNode(stores.evidenceStore, nodeId);
 	return { ok: true, stats, graphRevision: graphRevision() };
 }
 

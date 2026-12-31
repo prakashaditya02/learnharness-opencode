@@ -54,6 +54,7 @@ import { activeCompactionOf, keptIndexFor } from "./compaction.ts";
 import { parseQuestionInput } from "./tool-parts.ts";
 import { expandCitationsForModel } from "./citations.ts";
 import { randomHex } from "./random-id.ts";
+import { formatEngineeringContext, formatRepoSnapshot, type EngineeringContext, type RepoContextDetails, type RepoSnapshot } from "./contracts/repo.ts";
 import { isRecordKindRef } from "./session-kinds.ts";
 import { readPluginQuestionMessageAnnotation, readPluginQuestionAnswer, readPluginQuestionCancellation, samePluginQuestionOccurrence, type PluginQuestionAnnotationRead, type PluginQuestionOccurrence, type PluginQuestionOccurrenceMap, type PluginSavedQuestionSnapshot } from "./plugin-questions.ts";
 
@@ -79,6 +80,7 @@ export interface LhMarkerMessage {
 	role: "custom";
 	customType:
 		| "graph-context"
+		| "repo-context"
 		| "probe-handoff"
 		| "subagent-steer"
 		| "subagent-abort"
@@ -382,6 +384,27 @@ export function newGraphContextMessage(picks: readonly GraphContextPick[], chain
 		content: lines.join("\n"),
 		display: true,
 		details: { propositions: picks, chains },
+		timestamp: Date.now(),
+	};
+}
+
+/** The session's repository context: a custom message before the learner's
+ *  first message, like the graph-context marker. The model reads the
+ *  formatted snapshot; `details` is the snapshot for the transcript card. */
+export function newRepoContextMessage(snapshot: RepoSnapshot, engineering?: EngineeringContext): LhMarkerMessage {
+	const details: RepoContextDetails = engineering ? { ...snapshot, engineering } : snapshot;
+	return {
+		id: newMessageId(),
+		role: "custom",
+		customType: "repo-context",
+		content: [
+			"[Session context] — the learner's repository, attached when starting this session (snapshot at that time; `repo_status` shows the current state):",
+			"",
+			formatRepoSnapshot(snapshot),
+			...(engineering ? [formatEngineeringContext(engineering)] : []),
+		].join("\n"),
+		display: true,
+		details,
 		timestamp: Date.now(),
 	};
 }
@@ -1285,7 +1308,7 @@ export function nativeInputCause(message: AgentMessage, history: readonly AgentM
 	if (message.role === "custom") {
 		if (["probe-handoff", "subagent-steer", "subagent-abort"].includes(message.customType)) return "automatic";
 		if (["practice-thinking", "plugin-problem-submission", "practice-next"].includes(message.customType)) return "learner";
-		return ["graph-context", "plan-block", "problem-dismissed", "selected-practice-dismissed", "compaction", "side-question", "side-question-told"].includes(message.customType) ? "neutral" : "unrecognizable";
+		return ["graph-context", "repo-context", "plan-block", "problem-dismissed", "selected-practice-dismissed", "compaction", "side-question", "side-question-told"].includes(message.customType) ? "neutral" : "unrecognizable";
 	}
 	if (message.role === "toolResult") {
 		const pluginAnswer = readPluginQuestionAnswer(message.details);

@@ -18,7 +18,8 @@ import { StatsBar } from "@/components/stats-bar";
 import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { ComposerActions, NodePickerControl } from "@/components/composer-actions";
 import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
-import { SessionStarter } from "@/components/start-session";
+import { RepoRefusal, SessionStarter } from "@/components/start-session";
+import { RepoAttachControl, type DraftRepo } from "@/components/repo-attach-control";
 import type { CaptureClipboardSubmission } from "./plugin-submission-adapters";
 import type { ChatKind, ChatSettings, GraphSnapshot, PluginSessionKindId, PluginSessionShape } from "@/src/core";
 import { isPluginSessionKindId } from "@/src/core";
@@ -61,6 +62,7 @@ export async function startDraftSession(
 	/** Whether the picks ride the create: native practice always; a plugin
 	 *  kind only when it offers graph picks (graphPicksFor). */
 	graphPicks = mode === "practice",
+	repo?: DraftRepo | null,
 ): Promise<string | null> {
 	const t = text.trim();
 	if (!t && !files.length) return null;
@@ -69,8 +71,9 @@ export async function startDraftSession(
 	// same contract as the home screen's practice send (the marker with
 	// [id] name: statement lines, target validation's truth set).
 	// A practice-shaped plugin kind that records to the graph takes the same picks.
+	const attached = repo && (mode === undefined || mode === "practice") ? { repo } : {};
 	return starter.start(
-		mode ? { title: t, kind: mode, ...(graphPicks && picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}) } : { title: t },
+		mode ? { title: t, kind: mode, ...(graphPicks && picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}), ...attached } : { title: t, ...attached },
 		fetchLike,
 		settingsIdentity,
 		files,
@@ -98,6 +101,7 @@ export function DraftShell({
 	overlay,
 	pluginKind,
 	graphPicks = mode === "practice" && !pluginKind,
+	repoControl,
 }: {
 	busy: boolean;
 	text: string;
@@ -131,6 +135,8 @@ export function DraftShell({
 	 *  the graph view (the overlay fills its column, never the sidebar).
 	 *  Passed as a node so the pick state stays in NewSession. */
 	overlay?: ReactNode;
+	/** Native teach/practice drafts: the Repository control. */
+	repoControl?: ReactNode;
 }) {
 	const controller = useOptionalInteractionLayers();
 	const pathname = usePathname();
@@ -220,9 +226,10 @@ export function DraftShell({
 							<div data-dictation-scope="" className={DOCK}>
 								<DictationNotice {...dictation} />
 								<ComposerActions
-									picker={(picks.length > 0 || graphPicks) && (
-										<NodePickerControl count={picks.length} onOpen={onOpenPicker} onClear={onClearPicks} />
-									)}
+									picker={((picks.length > 0 || graphPicks) || repoControl) && <>
+										{(picks.length > 0 || graphPicks) && <NodePickerControl count={picks.length} onOpen={onOpenPicker} onClear={onClearPicks} />}
+										{repoControl}
+									</>}
 									setup={setupCta}
 								/>
 								{startError && <p role="alert" className="pointer-events-auto mb-2 text-sm text-destructive">{OPENING_PROMPT_FAILURE}</p>}
@@ -324,6 +331,16 @@ export function NewSession({ initialConfigured, mode = "teach", initialKind }: {
 		setPicks(next);
 	};
 	const [pickerOpen, setPickerOpen] = useState(false);
+	// Native teach and practice drafts may carry the learner's repository.
+	const repoOffered = !pluginKindId && (mode === "teach" || mode === "practice");
+	const [repo, setRepo] = useState<DraftRepo | null>(null);
+	const repoRef = useRef<DraftRepo | null>(null);
+	const [repoError, setRepoError] = useState<string | null>(null);
+	const applyRepo = (next: DraftRepo | null) => {
+		repoRef.current = next;
+		setRepo(next);
+		setRepoError(null);
+	};
 	const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
 	const openPicker = () => {
 		if (snapshot) {
@@ -380,18 +397,20 @@ export function NewSession({ initialConfigured, mode = "teach", initialKind }: {
 		setBusy(true);
 		setStartError(false);
 		void startDraftSession(draft, fetch, mode === "practice" || pluginKindId ? (pluginKindId ?? "practice") : undefined, graphPicks ? picksRef.current : undefined,
-			starterRef.current, JSON.stringify(catalog?.slots.strong), files, start.signal, graphPicks)
+			starterRef.current, JSON.stringify(catalog?.slots.strong), files, start.signal, graphPicks, repoOffered ? repoRef.current : null)
 			.then((target) => {
 				start.signal.throwIfAborted();
 				if (target) router.push(target);
 				else { startingRef.current = null; setBusy(false); }
 			})
-			.catch(() => {
+			.catch((error: unknown) => {
 				startingRef.current = null;
 				setBusy(false);
-				if (!start.signal.aborted) setStartError(true);
+				if (start.signal.aborted) return;
+				if (error instanceof RepoRefusal) setRepoError(error.message);
+				else setStartError(true);
 			});
-	}, [router, configured, zeroKeys, catalog, mode, pluginKindId, kindAvailable, graphPicks]);
+	}, [router, configured, zeroKeys, catalog, mode, pluginKindId, kindAvailable, graphPicks, repoOffered]);
 
 	return (
 		<>
@@ -407,6 +426,7 @@ export function NewSession({ initialConfigured, mode = "teach", initialKind }: {
 				picks={picks}
 				onOpenPicker={openPicker}
 				onClearPicks={() => applyPicks([])}
+				repoControl={repoOffered ? <RepoAttachControl value={repo} onChange={applyRepo} disabled={busy} error={repoError} /> : undefined}
 				overlay={
 					// THE PICKER (owner round 10b): hosted INSIDE the content
 					// column — absolute inset-0 resolves to the column's relative

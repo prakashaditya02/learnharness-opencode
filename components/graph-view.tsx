@@ -82,6 +82,7 @@ import { MenuShell } from "@/components/menu-shell.tsx";
 import { useInteractionLayers } from "@/components/interaction-layers";
 import { isInteractionScopeEligible } from "@/components/plugin-input-focus";
 import { DeleteNodeDialog } from "@/components/delete-node-dialog.tsx";
+import { NodeUnderstandingSection, type UnderstandingView } from "@/components/node-understanding.tsx";
 import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { Hint } from "@/components/ui/hint";
@@ -1126,6 +1127,17 @@ export function GraphView({
 	useEffect(() => {
 		if (chainSelectOpen) setChainsOpen(true);
 	}, [chainSelectOpen]);
+	// The learner's evidence per proposition: best-effort, a failure just
+	// leaves the card without its learner section.
+	const [understanding, setUnderstanding] = useState<UnderstandingView | null>(null);
+	useEffect(() => {
+		let cancelled = false;
+		fetch("/api/graph/understanding")
+			.then((res) => res.ok ? res.json() as Promise<UnderstandingView> : null)
+			.then((data) => { if (!cancelled) setUnderstanding(data); })
+			.catch(() => {});
+		return () => { cancelled = true; };
+	}, [refreshTick]);
 	useEffect(() => {
 		let cancelled = false;
 		fetch("/api/graph")
@@ -1701,6 +1713,11 @@ export function GraphView({
 					className="lh-no-drag absolute z-10 w-80 max-w-[calc(100%-1rem)] rounded-xl border bg-card p-4 text-left shadow-lg"
 				>
 					<NodeCardText name={selected.node.name} statement={selected.node.statement} />
+					<NodeUnderstandingSection
+						understanding={understanding?.understanding[selected.node.id]}
+						applications={understanding?.applications[selected.node.id]}
+						sessionName={(chatId) => snapshot?.sessions[chatId]}
+					/>
 					{selected.sourceIds.length > 0 ? (
 						<div className="mt-3 flex flex-col gap-1">
 							<div className="text-xs text-muted-foreground">Sessions</div>

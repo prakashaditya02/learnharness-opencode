@@ -5,6 +5,7 @@ import { normalizeContext, type AssistantMessage, type AssistantMessageEvent, ty
 import { AssistantMessageEventStream } from "@earendil-works/pi-ai/utils/event-stream";
 import type { PiEngine } from "../agent/models.ts";
 import { CLAUDE_CODE_PROVIDER } from "../agent/claude-code/constants.ts";
+import { OPENCODE_PROVIDER } from "../agent/opencode/constants.ts";
 import { ANTIGRAVITY_PROVIDER } from "../agent/antigravity/constants.ts";
 import { rejectAntigravityStream } from "../agent/antigravity/provider.ts";
 import { markUnadmittedUsage, usageWasAdmitted, type SubscriptionDispatchLifecycle } from "../agent/subscription-request-cycle.ts";
@@ -92,7 +93,7 @@ export function createPluginInference(
 		if (injected) return Promise.resolve(injected);
 		return defaults ??= Promise.all([import("./model-catalog.ts"), import("../agent/models.ts"), import("./keys.ts")]).then(([catalog, models, keys]) => ({
 			catalog: catalog.modelCatalog, providerKeyPresent: keys.providerKeyPresent, engineForSpec: models.piEngineForSpec,
-			prepareModel: (provider) => provider === ANTIGRAVITY_PROVIDER ? catalog.refreshConnectionCatalog(provider) : undefined,
+			prepareModel: (provider) => provider === ANTIGRAVITY_PROVIDER || provider === OPENCODE_PROVIDER ? catalog.refreshConnectionCatalog(provider) : undefined,
 		}));
 	};
 	const catalog = async (caller = signal) => {
@@ -240,7 +241,7 @@ export function createPluginInference(
 			// One-shot calls have no saved conversation. Own one routing identity per
 			// invocation (also stable across transport retries), never a plugin option.
 			// Claude Code must not retain/reuse a live process for a one-shot request.
-			const sessionId = model.provider === CLAUDE_CODE_PROVIDER ? undefined : randomUUID();
+			const sessionId = model.provider === CLAUDE_CODE_PROVIDER || model.provider === OPENCODE_PROVIDER ? undefined : randomUUID();
 			const source = engine.streamFn(engine.model, normalizeContext(request.context), { ...options, signal: combined, ...(sessionId ? { sessionId } : {}) });
 			for await (const event of source) {
 				extract?.requireActive();

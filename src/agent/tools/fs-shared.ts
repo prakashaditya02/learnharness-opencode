@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import * as fsSync from "node:fs";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
@@ -54,6 +55,8 @@ const SENSITIVE_HOME_PATHS = [
 	".codex",
 	".cursor",
 	".gemini",
+	".local/share/opencode",
+	".config/opencode",
 	".ssh",
 	".gnupg",
 	".aws",
@@ -190,21 +193,37 @@ function checkedSourcePath(absolute: string, denied: (absolute: string) => boole
 	return real;
 }
 
-/** Relative/absent → home; leading ~ expands, ~user stays literal. Return
- *  the CHECKED canonical location for IO, not an unchecked symlink alias.
- *  These path checks are not protection against a hostile concurrent OS user. */
+const sourceBase = new AsyncLocalStorage<string>();
+
+/** Runs a file-tool call for a session with a repository: relative and
+ *  absent paths resolve against `root` instead of home. Absolute paths and
+ *  every denial are unchanged. */
+export function withSourceBase<T>(root: string, run: () => T): T {
+	return sourceBase.run(root, run);
+}
+
+export function currentSourceBase(): string | undefined {
+	return sourceBase.getStore();
+}
+
+/** Relative/absent → home (or the session's repository root); leading ~
+ *  expands, ~user stays literal. Return the CHECKED canonical location for
+ *  IO, not an unchecked symlink alias. These path checks are not
+ *  protection against a hostile concurrent OS user. */
 export function resolveSourcePath(p?: string, policy?: ResolvedFileAccessPolicy): string {
 	const home = os.homedir();
-	const resolved = !p ? home : p === "~" || p.startsWith("~/") || p.startsWith(`~${path.sep}`)
+	const base = sourceBase.getStore() ?? home;
+	const resolved = !p ? base : p === "~" || p.startsWith("~/") || p.startsWith(`~${path.sep}`)
 		? path.join(home, p.slice(1))
-		: path.resolve(home, p);
+		: path.resolve(base, p);
 	return guardSourcePath(checkedSourcePath(resolved, sourcePathCheck(home)), policy);
 }
 
-/** Explicit paths retain their HOME meaning. Only an omitted directory in
- * restricted mode selects the union of available roots, never home. */
+/** Explicit paths retain their HOME meaning (or the session repository's).
+ * Only an omitted directory in restricted mode without a repository selects
+ * the union of available roots, never home. */
 export function sourceSearchRoots(p?: string, policy: ResolvedFileAccessPolicy = resolvePolicy()): { roots: string[]; notices: string[]; multiRoot: boolean } {
-	if (p || !policy.restricted) return { roots: [resolveSourcePath(p, policy)], notices: [], multiRoot: false };
+	if (p || !policy.restricted || sourceBase.getStore()) return { roots: [resolveSourcePath(p, policy)], notices: [], multiRoot: false };
 	const notices = policy.unavailable.length ? [`Skipped ${policy.unavailable.length} unavailable allowed folder(s). Check File access settings`] : [];
 	const roots: string[] = [];
 	let protectedRoots = 0;

@@ -34,10 +34,12 @@ export async function refreshConnectionCatalog(provider?: string, { notifyCatalo
 		// AGY discovery can cold-start slowly. Only an explicit native admission
 		// or its dedicated status route waits for it, never the shared picker.
 		provider === ANTIGRAVITY_PROVIDER ? refreshAntigravityCatalog() : Promise.resolve(),
+		provider === OPENCODE_PROVIDER ? refreshOpenCodeCatalog() : Promise.resolve(),
 	]);
 }
 function connectionModel(provider: string, id: string): Model<Api> | undefined {
 	if (provider === CLAUDE_CODE_PROVIDER && !claudeCodeAvailable()) return undefined;
+	if (provider === OPENCODE_PROVIDER && !openCodeAvailable()) return undefined;
 	if (provider === ANTIGRAVITY_PROVIDER) return antigravityAvailable() ? antigravityModel(id) : undefined;
 	return provider === "chatgpt" ? chatGPTModel(id) : nativeSubscriptionId(provider) ? nativeSubscriptionModel(provider, id) : piModels().getModel(provider, id);
 }
@@ -61,6 +63,8 @@ import { claudeCodeAvailable } from "./claude-code-config.ts";
 import { CLAUDE_CODE_PROVIDER } from "../agent/claude-code/constants.ts";
 import { antigravityAvailable, antigravityCatalogError, antigravityDiscoveryNeeded, refreshAntigravityCatalog } from "./antigravity-config.ts";
 import { antigravityModel, antigravityModels } from "../agent/antigravity/catalog.ts";
+import { OPENCODE_PROVIDER } from "../agent/opencode/constants.ts";
+import { openCodeAvailable, openCodeDiscoveryNeeded, refreshOpenCodeCatalog } from "./opencode-config.ts";
 import { ANTIGRAVITY_PROVIDER } from "../agent/antigravity/constants.ts";
 import {
 	BACKGROUND_MODEL_ROLES,
@@ -175,6 +179,7 @@ export function catalogProviders(): CatalogProvider[] {
 		{ id: "chatgpt", envVar: "", keyPresent: chatGPTConnected() },
 		{ id: CLAUDE_CODE_PROVIDER, envVar: "", keyPresent: claudeCodeAvailable() },
 		{ id: ANTIGRAVITY_PROVIDER, envVar: "", keyPresent: antigravityAvailable() },
+		{ id: OPENCODE_PROVIDER, envVar: "", keyPresent: openCodeAvailable() },
 		...NATIVE_SUBSCRIPTIONS.map((p) => ({ id: p.logicalId, envVar: "", keyPresent: nativeSubscriptionConnected(p.providerId) })),
 		// The custom endpoint: a row only when usable (base URL set). keyPresent
 		// reflects usability, not key presence (keyless local servers are allowed).
@@ -200,7 +205,7 @@ export function toModelDto(model: Model<Api>): ModelDto {
 		reasoning: model.reasoning,
 		input: [...model.input],
 		supportedLevels: getSupportedThinkingLevels(model),
-		cost: model.provider === CLAUDE_CODE_PROVIDER || model.provider === ANTIGRAVITY_PROVIDER || model.provider === CUSTOM_PROVIDER.id ? null : {
+		cost: model.provider === CLAUDE_CODE_PROVIDER || model.provider === ANTIGRAVITY_PROVIDER || model.provider === OPENCODE_PROVIDER || model.provider === CUSTOM_PROVIDER.id ? null : {
 			input: model.cost.input,
 			output: model.cost.output,
 			cacheRead: model.cost.cacheRead,
@@ -257,6 +262,8 @@ export function modelCatalog(): ModelCatalogResponse {
 
 /** App-only projection. Plugin inference keeps the last-known catalog's public shape. */
 export function modelCatalogHttp(): ModelCatalogHttpResponse {
+	// The OpenCode catalog is a fast local read; warm it for the next picker GET.
+	if (openCodeDiscoveryNeeded()) void refreshOpenCodeCatalog();
 	const catalog = modelCatalog();
 	const catalogError = chatGPTStatus().catalogError;
 	return {

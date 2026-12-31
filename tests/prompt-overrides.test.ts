@@ -187,6 +187,7 @@ describe("the source-derived segment list", () => {
 				"shared/20-question-tools.md",
 				"shared/25-confidence.md",
 				"shared/30-learner-files.md",
+				"shared/32-repository.md",
 				"shared/35-side-conversations.md",
 				"shared/40-formatting.md",
 			],
@@ -271,8 +272,12 @@ describe("composeInstructions: override honoring + the byte-identical source pat
 				...fragmentsOf("src/agent/prompts/shared"),
 			].join("\n\n---\n\n");
 		};
-		assert.equal(composeInstructions("teacher", undefined, true), oldLoader("teacher"));
-		assert.equal(composeInstructions("prober", undefined, true), oldLoader("prober"));
+		// The plain loader composes every fragment; the repository section is
+		// gated on an attached repository like the evidence section on memory.
+		assert.equal(composeInstructions("teacher", undefined, true, true), oldLoader("teacher"));
+		assert.equal(composeInstructions("prober", undefined, true, true), oldLoader("prober"));
+		const repositoryText = fs.readFileSync("src/agent/prompts/shared/32-repository.md", "utf-8").trim();
+		assert.ok(!composeInstructions("teacher", undefined, true).includes(repositoryText), "no repository, no repository section");
 	});
 
 	it("an enabled override swaps in; switch off or file absent composes source", () => {
@@ -438,7 +443,7 @@ describe("Practice settings API and effective prompt loading", () => {
 		assert.deepEqual(view.practice.map((s: { path: string }) => s.path), [
 			"practice/00-base.md", "practice/10-doctrine.md",
 			"shared/10-voice.md", "shared/15-accuracy.md", "shared/16-mental-model.md", "shared/17-learning-evidence.md",
-			"shared/18-saved-session-evidence.md", "shared/35-side-conversations.md", "shared/40-formatting.md",
+			"shared/18-saved-session-evidence.md", "shared/32-repository.md", "shared/35-side-conversations.md", "shared/40-formatting.md",
 		]);
 		assert.ok(!view.practice.some((s: { path: string }) => s.path === "system-prompt.md"));
 	});
@@ -461,7 +466,7 @@ describe("Practice settings API and effective prompt loading", () => {
 				const row = view.practice.find((s: { path: string }) => s.path === segment);
 				assert.equal(row.enabled, on);
 				assert.equal(row.overrideText, text);
-				const expected = effectivePromptSegments("practice", {}).filter(s => s.path !== "shared/18-saved-session-evidence.md")
+				const expected = effectivePromptSegments("practice", {}).filter(s => s.path !== "shared/18-saved-session-evidence.md" && s.path !== "shared/32-repository.md")
 					.map((s) => (on && s.path === segment ? text : s.sourceText).trim()).filter(Boolean).join("\n\n---\n\n");
 				assert.equal(loaded(), expected, "actual composed instructions replace exactly one source fragment");
 				for (const kind of ["teacher", "prober"] as const) {

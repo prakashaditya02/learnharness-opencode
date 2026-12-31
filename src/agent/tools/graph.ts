@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { serverExecute } from "../tool-execute.ts";
 import { getGraph, graphSessionIndex, graphSessionPropositions } from "../../core/graph.ts";
-import type { ChatStore, GraphStore } from "../../core/ports.ts";
+import type { ChatStore, EvidenceStore, GraphStore } from "../../core/ports.ts";
+import { applicationsByNode, formatApplication, understandingByNode, type LearnerEvidence, type RepoApplication } from "../../core/contracts/evidence.ts";
 import { createPropositionCandidateSearch, propositionCandidateBatch, type CandidateBatch, type CandidateProposition, type CandidateRequest } from "../../core/proposition-candidates.ts";
 
 /**
@@ -29,7 +30,40 @@ import { createPropositionCandidateSearch, propositionCandidateBatch, type Candi
 export interface GraphToolContext {
 	chatStore: ChatStore;
 	graphStore: GraphStore;
+	/** Present = the learner_understanding tool is registered. */
+	evidenceStore?: EvidenceStore;
 }
+
+const UNDERSTANDING_LINES = 80;
+const VERDICT_ORDER = { misconception: 0, partial: 1, demonstrated: 2 } as const;
+
+/** The learner's recorded understanding, as the tool reports it: one line
+ *  per assessed proposition (misconceptions first), with where it lives in
+ *  his code. Only cited evidence counts; everything else is unassessed. */
+export function formatUnderstanding(nodes: readonly { id: string; name: string }[], evidence: LearnerEvidence[], applications: RepoApplication[], query?: string): string {
+	const live = new Map(nodes.map((n) => [n.id, n.name]));
+	const byNode = understandingByNode(evidence.filter((row) => live.has(row.nodeId)));
+	const places = applicationsByNode(applications.filter((row) => live.has(row.nodeId)));
+	const q = query?.trim().toLowerCase();
+	const rank = (id: string) => byNode[id] ? VERDICT_ORDER[byNode[id]!.status] : 3;
+	const ids = [...new Set([...Object.keys(byNode), ...Object.keys(places)])]
+		.filter((id) => !q || live.get(id)!.toLowerCase().includes(q))
+		.sort((a, b) => rank(a) - rank(b));
+	if (!ids.length) return q ? `No recorded understanding matches "${query}".` : "Nothing recorded yet: no answer of his has been assessed against the graph.";
+	const lines = ids.slice(0, UNDERSTANDING_LINES).map((id) => {
+		const u = byNode[id];
+		const status = u ? `${u.status} (${(["demonstrated", "partial", "misconception"] as const).filter((v) => u.counts[v]).map((v) => `${u.counts[v]} ${v}`).join(", ")})` : "unassessed";
+		const latest = u ? ` — latest: ${u.evidence[0]!.note}` : "";
+		const where = places[id]?.length ? ` — in code: ${places[id]!.slice(0, 3).map(formatApplication).join(", ")}` : "";
+		return `- [${status}] ${live.get(id)}${latest}${where}`;
+	});
+	const more = ids.length > UNDERSTANDING_LINES ? `\n…and ${ids.length - UNDERSTANDING_LINES} more; narrow with query.` : "";
+	return `${ids.length} proposition(s) with a record, misconceptions first:\n${lines.join("\n")}${more}`;
+}
+
+const understandingInput = Type.Object({
+	query: Type.Optional(Type.String({ description: "Only propositions whose name contains this text" })),
+});
 
 const listSessionsInput = Type.Object({});
 
@@ -61,6 +95,7 @@ export function proberGraphTools(ctx: GraphToolContext): Record<string, AgentToo
 				return `${sessions.length} session(s) in the knowledge graph, most recent first:\n${lines.join("\n")}`;
 			}),
 		},
+		...(ctx.evidenceStore ? { learner_understanding: learnerUnderstandingTool(ctx as Required<GraphToolContext>) } : {}),
 		list_propositions: {
 			name: "list_propositions",
 			label: "list_propositions",
@@ -77,6 +112,20 @@ export function proberGraphTools(ctx: GraphToolContext): Record<string, AgentToo
 				return `${propositions.length} proposition(s) covered in this session:\n${lines.join("\n")}`;
 			}),
 		},
+	};
+}
+
+function learnerUnderstandingTool(ctx: Required<GraphToolContext>): AgentTool<any> {
+	return {
+		name: "learner_understanding",
+		label: "learner_understanding",
+		description:
+			"What the learner has SHOWN he understands, per knowledge-graph proposition: demonstrated, partial or misconception, " +
+			"each judged from his own answers (never from what he was told), with the latest evidence and where the proposition lives in his repositories. " +
+			"Use it to find his edge: build on demonstrated ideas, revisit partial ones, and address misconceptions directly. Unlisted propositions are unassessed, not unknown.",
+		parameters: understandingInput,
+		execute: serverExecute("learner_understanding", understandingInput, async ({ query }): Promise<string> =>
+			formatUnderstanding(getGraph(ctx.graphStore).nodes, ctx.evidenceStore.readEvidence(), ctx.evidenceStore.readApplications(), query)),
 	};
 }
 

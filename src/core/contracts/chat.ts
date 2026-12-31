@@ -59,6 +59,11 @@ export interface ChatRecord {
 	extractions?: ExtractionRunUsage[];
 	/** Per-chat model/thinking overrides for the conversation agents. */
 	settings?: ChatSettings;
+	/** Teach/practice only: the learner's repository. File tools resolve
+	 *  relative paths against its root; `repo_status` reads it. */
+	repo?: import("./repo.ts").RepoAttachment;
+	/** Sessions started with `/learn`: the OpenCode engineering session it came from. */
+	engineering?: import("./repo.ts").EngineeringContext;
 	/** Durable clarification threads. Each explanation and associated check
 	 * shares one thread. Every main request appends new raw exchanges across
 	 * all threads; already-recorded teacher history is never rewritten. */

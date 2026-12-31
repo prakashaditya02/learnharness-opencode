@@ -167,12 +167,14 @@ export interface ChatRecord {
     turns?: TurnUsage[];
     extractions?: ExtractionRunUsage[];
     settings?: ChatSettings;
+    repo?: import("./repo.ts").RepoAttachment;
+    engineering?: import("./repo.ts").EngineeringContext;
     sideChats?: SideChatThread[];
     version?: number;
 }
 ```
 
-**Related types:** [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [ExtractionRunUsage](contracts-chat.md#extractionrunusage), [ImageSnapshot](contracts-chat.md#imagesnapshot), [LhMessage](native-messages.md#lhmessage), [PlanTree](contracts-plan.md#plantree), [SideChatThread](contracts-chat.md#sidechatthread), [TurnUsage](contracts-chat.md#turnusage).
+**Related types:** [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [EngineeringContext](contracts-repo.md#engineeringcontext), [ExtractionRunUsage](contracts-chat.md#extractionrunusage), [ImageSnapshot](contracts-chat.md#imagesnapshot), [LhMessage](native-messages.md#lhmessage), [PlanTree](contracts-plan.md#plantree), [RepoAttachment](contracts-repo.md#repoattachment), [SideChatThread](contracts-chat.md#sidechatthread), [TurnUsage](contracts-chat.md#turnusage).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -187,6 +189,8 @@ export interface ChatRecord {
 - [turns](#chatrecord-turns)
 - [extractions](#chatrecord-extractions)
 - [settings](#chatrecord-settings)
+- [repo](#chatrecord-repo)
+- [engineering](#chatrecord-engineering)
 - [sideChats](#chatrecord-sidechats)
 - [version](#chatrecord-version)
 
@@ -270,6 +274,23 @@ Per-chat model/thinking overrides for the conversation agents.
 
 ```ts
 settings?: ChatSettings;
+```
+
+### ChatRecord repo
+
+Teach/practice only: the learner's repository. File tools resolve
+relative paths against its root; `repo_status` reads it.
+
+```ts
+repo?: import("./repo.ts").RepoAttachment;
+```
+
+### ChatRecord engineering
+
+Sessions started with `/learn`: the OpenCode engineering session it came from.
+
+```ts
+engineering?: import("./repo.ts").EngineeringContext;
 ```
 
 ### ChatRecord sideChats

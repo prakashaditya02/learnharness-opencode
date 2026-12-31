@@ -25,6 +25,9 @@ import type { ChatGPTDispatchLifecycle } from "./chatgpt-request-cycle.ts";
 import { CLAUDE_CODE_API } from "./claude-code/constants.ts";
 import { createClaudeCodeProvider } from "./claude-code/provider.ts";
 import { streamClaudeCode, type ClaudeStreamOptions } from "./claude-code/stream.ts";
+import { OPENCODE_API } from "./opencode/constants.ts";
+import { createOpenCodeProvider } from "./opencode/provider.ts";
+import { streamOpenCode } from "./opencode/stream.ts";
 import { antigravityModel } from "./antigravity/catalog.ts";
 import { ANTIGRAVITY_PROVIDER } from "./antigravity/constants.ts";
 import { rejectAntigravityStream } from "./antigravity/provider.ts";
@@ -132,6 +135,7 @@ export function piModels() {
 				: provider.id === "anthropic" ? withAnthropicWorkspaceHeader(provider) : provider));
 		}
 		collection.setProvider(createClaudeCodeProvider(streamClaudeCode));
+		collection.setProvider(createOpenCodeProvider(streamOpenCode));
 	}
 	providerSource?.sync(collection);
 	return collection;
@@ -328,7 +332,7 @@ export function piEngineForSpec(spec: ResolvedModelSpec, background: boolean | (
 				reasoning: level === "off" ? undefined : level,
 			};
 			if (assertDispatch && spec.provider !== "chatgpt" && !nativeId) {
-				if (requestModel.api === CLAUDE_CODE_API) requestOptions.assertDispatch = assertDispatch;
+				if (requestModel.api === CLAUDE_CODE_API || requestModel.api === OPENCODE_API) requestOptions.assertDispatch = assertDispatch;
 				else if (requestModel.api === "bedrock-converse-stream") {
 					// Bedrock uses Smithy, not fetch. Its HTTP handlers check the
 					// linked signal after AWS signing and before each send/retry.

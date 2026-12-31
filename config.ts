@@ -71,6 +71,13 @@ export const LEDGER_FILES = {
 	 *  the checkpoint's replacement for chat extractions — notes keep
 	 *  sessions.jsonl, whole-file as they are). */
 	coverage: path.join(/* turbopackIgnore: true */ PATHS.graph, "coverage.jsonl"),
+	/** Learner evidence per proposition (contracts/evidence.ts). Additive:
+	 *  absent reads as empty, no graph format change. */
+	evidence: path.join(/* turbopackIgnore: true */ PATHS.graph, "evidence.jsonl"),
+	/** Propositions located in the learner's repositories. */
+	applications: path.join(/* turbopackIgnore: true */ PATHS.graph, "applications.jsonl"),
+	/** Messages the evidence stage has read. */
+	evidenceCoverage: path.join(/* turbopackIgnore: true */ PATHS.graph, "evidence-coverage.jsonl"),
 } as const;
 
 /**

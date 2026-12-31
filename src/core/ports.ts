@@ -34,6 +34,8 @@ import type {
 	PluginSessionKindId,
 } from "./contracts.ts";
 import type { UserSettings } from "./settings.ts";
+import type { EngineeringContext, RepoAttachment } from "./contracts/repo.ts";
+import type { EvidenceCoverageEntry, LearnerEvidence, RepoApplication } from "./contracts/evidence.ts";
 import type { Theme, ThemeFile } from "./themes.ts";
 
 // ─── Plugin sessions — plugin-owned data, separate from core chats ──────────
@@ -89,6 +91,8 @@ export interface ChatStore {
 	/** Persist the per-chat model/thinking settings (the model control).
 	 *  Replace-whole: the picker sends the complete settings object. */
 	saveSettings(id: string, settings: ChatSettings): void;
+	/** Attach the learner's repository (teach/practice sessions). Metadata, not activity. */
+	saveRepo(id: string, repo: RepoAttachment, engineering?: EngineeringContext): void;
 	/** Rename a session (the header's click-to-edit title, 2026-09-17).
 	 * Like saveSettings: a rename is NOT conversation activity — updatedAt
 	 * stays put, so sidebar order never churns on a rename. */
@@ -169,6 +173,20 @@ export interface GraphStore {
 		chains?: GraphChain[];
 		checkpoints?: SessionCheckpoint[];
 	}): void;
+}
+
+// ─── EvidenceStore — learner evidence and repository applications ───────────
+// Additive ledgers beside the graph (contracts/evidence.ts): append-only,
+// with one atomic rewrite for deletions.
+
+export interface EvidenceStore {
+	readEvidence(): LearnerEvidence[];
+	appendEvidence(row: LearnerEvidence): void;
+	readApplications(): RepoApplication[];
+	appendApplication(row: RepoApplication): void;
+	readCoverage(): EvidenceCoverageEntry[];
+	appendCoverage(row: EvidenceCoverageEntry): void;
+	rewrite(next: { evidence?: LearnerEvidence[]; applications?: RepoApplication[]; coverage?: EvidenceCoverageEntry[] }): void;
 }
 
 // ─── CoverageLedger — host-owned extraction coverage, one per record kind ───

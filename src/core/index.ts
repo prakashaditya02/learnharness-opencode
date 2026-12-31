@@ -67,6 +67,9 @@ export type { ChatGPTStatus, ChatGPTControlBridge } from "./contracts/chatgpt.ts
 export { NATIVE_SUBSCRIPTIONS } from "./contracts/subscriptions.ts";
 export type { NativeSubscriptionProviderId, NativeSubscriptionLogicalId, NativeSubscriptionStatus, NativeSubscriptionSnapshot, NativeSubscriptionScope, NativeSubscriptionControlBridge, SubscriptionInteraction, SubscriptionPrompt } from "./contracts/subscriptions.ts";
 export * from "./cost-summary.ts";
+export { engineeringReturnCommand, ENGINEERING_SUMMARY_MAX_LENGTH, formatEngineeringContext, formatRepoSnapshot, isEngineeringContext, isRepoAttachment, OPENCODE_SESSION_ID_PATTERN, REPO_CHANGES_LIMIT, REPO_TASK_MAX_LENGTH, type EngineeringContext, type RepoAttachment, type RepoChange, type RepoCommit, type RepoContextDetails, type RepoSnapshot } from "./contracts/repo.ts";
+export { applicationsByNode, formatApplication, understandingByNode, type EvidenceVerdict, type LearnerEvidence, type NodeUnderstanding, type RepoApplication } from "./contracts/evidence.ts";
+export { OPENCODE_PROVIDER, OPENCODE_AGENT_ID, type OpenCodeStatus } from "./contracts/opencode.ts";
 export { CLAUDE_CODE_PROVIDER, CLAUDE_CODE_MINIMUM_VERSION, CLAUDE_CODE_MODEL_ALIASES, type ClaudeCodeStatus } from "./contracts/claude-code.ts";
 export { ANTIGRAVITY_PROVIDER, ANTIGRAVITY_MINIMUM_VERSION, isAntigravitySideContinuationUnavailable, type AntigravityStatus } from "./contracts/antigravity.ts";
 export { parseAntigravityVersion } from "./antigravity-version.ts";

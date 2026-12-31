@@ -50,6 +50,7 @@ import { preparePluginProblemSubmission, requirePluginProblemTarget, type Proble
 import { practiceResultOccurrence } from "../core/plugin-problems.ts";
 import { providerKeyPresent, readProviderKeyMissing } from "./keys.ts";
 import { CLAUDE_CODE_PROVIDER } from "../core/contracts/claude-code.ts";
+import { OPENCODE_PROVIDER } from "../core/contracts/opencode.ts";
 import { ANTIGRAVITY_LEARNER_WRITE_FAILED, ANTIGRAVITY_PROVIDER } from "../core/contracts/antigravity.ts";
 import { AcpLearnerWriteError, closeLiveAcpSession, verifyAcpResumePrefix, type AcpColdQuestion } from "../agent/antigravity/acp-agent.ts";
 import { markUnsynchronizedNativePose, nativePoseError, NativePoseSettlementError, settleNativeResume } from "./antigravity-pose.ts";
@@ -70,6 +71,7 @@ import { savedSessionMemory } from "./session-query/evidence.ts";
 import { ANTIGRAVITY_SIDE_CONTEXT_BUDGET_ERROR, SIDE_CONTEXT_BUDGET_ERROR, nativeSideBudget, sideBudgetRetryDrops, sideContextWindow } from "./side-context-budget.ts";
 import { clearForegroundTurnRequirement, registerTurn, rememberTurnFailure, requireForegroundTurn, settledTurnResponse, turnFailure, turnRequiresForeground, unregisterTurn } from "./turn-runs.ts";
 import { normalizePracticeAppend, persistTurn, triggerExtraction, TurnPersistenceError } from "./turn-service.ts";
+import { triggerLearnerEvidence } from "./learner-evidence.ts";
 import { hasUnresolvedQuestion, isNeutralTailMarker, nativePoseSources, pendingPluginQuestionOf, pluginQuestionCallsOf, pluginQuestionResultMatches, questionCallsOf, selectedPracticeHistoryOf } from "../core/native-messages.ts";
 import { readPluginQuestionMessageAnnotation, samePluginQuestionOccurrence, type PluginQuestionOccurrence } from "../core/plugin-questions.ts";
 import { composeInstructions, composeSessionKindInstructions, type AgentSessionKind } from "../agent/teacher-agent.ts";
@@ -115,7 +117,7 @@ import type { CallUsage, ChatRecord } from "../core/contracts.ts";
 /** Fresh check only at new background-run admission; never cancel a run
  * already in progress when the opt-in is switched off. */
 function connectionBackgroundAllowed(provider: string): boolean {
-	return subscriptionBackgroundAllowed(provider) && ((provider !== CLAUDE_CODE_PROVIDER && provider !== ANTIGRAVITY_PROVIDER) || providerKeyPresent(provider));
+	return subscriptionBackgroundAllowed(provider) && ((provider !== CLAUDE_CODE_PROVIDER && provider !== ANTIGRAVITY_PROVIDER && provider !== OPENCODE_PROVIDER) || providerKeyPresent(provider));
 }
 
 function settlementErrorText(error: unknown): string {
@@ -178,8 +180,10 @@ const jobRunner = createJobRunner({
 	// between dispatch and spawn lands); an empty chain flows through as
 	// undefined and the runner refuses the spawn honestly.
 	engineFor: resolveEngine,
-	prepareEngine: (role) => resolveStageProvider(role) === ANTIGRAVITY_PROVIDER
-		? refreshConnectionCatalog(ANTIGRAVITY_PROVIDER) : undefined,
+	prepareEngine: (role) => {
+		const provider = resolveStageProvider(role);
+		return provider === ANTIGRAVITY_PROVIDER || provider === OPENCODE_PROVIDER ? refreshConnectionCatalog(provider) : undefined;
+	},
 	// Key-presence gate (provider-key interlude, 2026-09-25): the runner
 	// reads the resolved engine's provider and asks THIS check (the agent
 	// layer may not read the key store); a missing key refuses the spawn
@@ -209,13 +213,15 @@ export const extraction = createExtractionPipeline({
 		const chatGPT = providers.includes("chatgpt");
 		const native = providers.find((provider) => provider !== "chatgpt" && isSubscriptionProvider(provider));
 		const antigravity = providers.includes(ANTIGRAVITY_PROVIDER);
-		if (!chatGPT && !native && !antigravity) return undefined;
+		const opencode = providers.includes(OPENCODE_PROVIDER);
+		if (!chatGPT && !native && !antigravity && !opencode) return undefined;
 		// Native subscription IDs share one snapshot transport. Refresh only
 		// the selected transports; AGY has its own on-demand local discovery.
 		return Promise.all([
 			...(chatGPT ? [refreshConnectionCatalog("chatgpt")] : []),
 			...(native ? [refreshConnectionCatalog(native)] : []),
 			...(antigravity ? [refreshConnectionCatalog(ANTIGRAVITY_PROVIDER)] : []),
+			...(opencode ? [refreshConnectionCatalog(OPENCODE_PROVIDER)] : []),
 		]).then(() => undefined);
 	},
 	// BYOK (owner, 2026-09-22): the extraction stages resolve the chain —
@@ -248,6 +254,12 @@ setTurnRunner(async (chatId, input, canDeliver) => {
  *  FRESH so a settings PUT between dispatch and spawn lands. */
 function resolveStageProvider(role: ModelRole): string | undefined {
 	return resolveRoleSpec(role, stores.settingsStore.readSettings())?.provider;
+}
+
+/** Judge the learner's new answers in a native-graph chat once `after`
+ *  (its extraction run, if any) settles. */
+export function learnerEvidenceAfter(chatId: string, after?: Promise<unknown>): void {
+	triggerLearnerEvidence({ ...stores, engine: () => resolveEngine("extractor"), canWrite: () => !chatDeletionReserved(chatId) }, chatId, after);
 }
 
 function resolveEngine(role: ModelRole, assertDispatch?: () => void, sessionSignal?: AbortSignal, transportPolicy?: DispatchTransportPolicy): PiEngine | undefined {
@@ -444,7 +456,7 @@ export async function handleChatInput(
 	// persist (nothing durable changes); wake-pipeline turns ride the same
 	// path. The affected tier is strong — the conversation chain's own tier
 	// (a chat.model override still resolves through it).
-	if (isSubscriptionProvider(conversation.provider) || conversation.provider === ANTIGRAVITY_PROVIDER) await refreshConnectionCatalog(conversation.provider);
+	if (isSubscriptionProvider(conversation.provider) || conversation.provider === ANTIGRAVITY_PROVIDER || conversation.provider === OPENCODE_PROVIDER) await refreshConnectionCatalog(conversation.provider);
 	const refreshed = stores.chatStore.getChat(chatId);
 	if (!refreshed) return Response.json({ error: "Unknown chat" }, { status: 404 });
 	const poseError = nativePoseAdmission(refreshed);
@@ -1001,6 +1013,7 @@ export async function handleChatInput(
 		onUsage: collectUsage,
 		toolToggles: effective.agent.tools,
 		sessionMemory: savedSessionMemory,
+		...(sessionKind.status === "native" && record.repo ? { repo: record.repo } : {}),
 		// Debug (owner, 2026-10-04): teacher/prober raw provider events under
 		// LH_PROVIDER_EVENTS=1 (provider-events.ts); no-op otherwise.
 		chatId,
@@ -1048,7 +1061,7 @@ export async function handleChatInput(
 							spawn: (job, input) => void jobRunner.runJob(job.id, input, canUseSession, sessionSignal),
 							searchAvailable,
 						},
-						...(graphToolsEnabled(effective) ? { graph: { chatStore: stores.chatStore, graphStore: stores.graphStore } } : {}),
+						...(graphToolsEnabled(effective) ? { graph: { chatStore: stores.chatStore, graphStore: stores.graphStore, evidenceStore: stores.evidenceStore } } : {}),
 					},
 					agentOpts,
 				)
@@ -1079,7 +1092,7 @@ export async function handleChatInput(
 						// The map reader (wave 7): the prober reads the learner's
 						// knowledge graph through tools when the gate opens —
 						// graph master switch AND the agent.graphTools toggle.
-						...(graphToolsEnabled(effective) ? { graphStore: stores.graphStore } : {}),
+						...(graphToolsEnabled(effective) ? { graphStore: stores.graphStore, evidenceStore: stores.evidenceStore } : {}),
 					},
 					agentOpts,
 				);
@@ -1277,7 +1290,8 @@ export async function handleChatInput(
 						const graph = isCurrent ? effectiveSettings().graph : effective.graph;
 						if (!extractionEnabled(graph)) return;
 						const canUseRecord = isCurrent && ((current: ChatRecord) => bindingCurrent(current) && isCurrent(current) && extractionEnabled(effectiveSettings().graph));
-						triggerExtraction({ chatStore: stores.chatStore, coverage: target.coverage }, extraction, chatId, graph.extractionChunkTokens, canUseRecord, sessionSignal);
+						const extracted = triggerExtraction({ chatStore: stores.chatStore, coverage: target.coverage }, extraction, chatId, graph.extractionChunkTokens, canUseRecord, sessionSignal);
+						learnerEvidenceAfter(chatId, extracted);
 					} else if (target.status === "plugin") {
 						triggerRecordExtraction({ chatStore: stores.chatStore }, chatId, target, bindingCurrent);
 					}

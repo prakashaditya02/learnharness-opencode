@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ANTIGRAVITY_MINIMUM_VERSION, parseAntigravityVersion, type AntigravityStatus, type ModelCatalogHttpRefreshResponse, type ModelCatalogHttpResponse, type ModelCatalogRefreshOutcome } from "@/src/core";
+import { ANTIGRAVITY_MINIMUM_VERSION, parseAntigravityVersion, type AntigravityStatus, type OpenCodeStatus, type ModelCatalogHttpRefreshResponse, type ModelCatalogHttpResponse, type ModelCatalogRefreshOutcome } from "@/src/core";
 import { onSettingsSaved } from "@/components/settings-signal";
 
 export const MODEL_CATALOG_LOAD_ERROR = "Model catalog could not be loaded. Check the connection and retry.";
@@ -35,6 +35,26 @@ export function checkAntigravityStatus(force = true): Promise<AntigravityStatus>
 		return value;
 	}).finally(() => {
 		antigravityStatusInflight = undefined;
+		if (catalogReaders.size) fetchCatalog(true, false);
+		else { catalogGeneration++; catalogInflight = undefined; catalogCache = undefined; }
+	});
+}
+
+let openCodeStatusInflight: Promise<OpenCodeStatus> | undefined;
+/** Service/catalog status; afterwards the picker rereads the catalog it fed. */
+export function checkOpenCodeStatus(force = true): Promise<OpenCodeStatus> {
+	return openCodeStatusInflight ??= fetch(force ? "/api/opencode" : "/api/opencode?refresh=cached", {
+		cache: "no-store", headers: { "x-learnharness-opencode": "1" },
+	}).then(async (response) => {
+		if (!response.ok) throw new Error("OpenCode status unavailable");
+		const value = await response.json() as OpenCodeStatus;
+		if (!["not-found", "connected", "disabled"].includes(value.state)
+			|| (value.version !== null && typeof value.version !== "string")
+			|| (value.modelCount !== undefined && (!Number.isSafeInteger(value.modelCount) || value.modelCount < 0))
+			|| (value.catalogError !== undefined && typeof value.catalogError !== "string")) throw new Error("Invalid OpenCode status");
+		return value;
+	}).finally(() => {
+		openCodeStatusInflight = undefined;
 		if (catalogReaders.size) fetchCatalog(true, false);
 		else { catalogGeneration++; catalogInflight = undefined; catalogCache = undefined; }
 	});
@@ -104,7 +124,7 @@ export function useModelCatalog(): { catalog: ModelCatalogHttpResponse | undefin
 		catalogReaders.add(read);
 		if (first) {
 			stopCatalogSignals = onSettingsSaved((section) => {
-				if (section === "keys" || section === "claudeCode" || section === "antigravity") {
+				if (section === "keys" || section === "claudeCode" || section === "antigravity" || section === "opencode") {
 					catalogGeneration++; catalogInflight = undefined; catalogCache = undefined;
 					fetchCatalog();
 				} else if (section === "models") fetchCatalog(true);

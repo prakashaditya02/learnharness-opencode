@@ -24,6 +24,7 @@ import { randomUUID } from "node:crypto";
 import { normalizeContext, type AssistantMessage, type Message, type Usage } from "@earendil-works/pi-ai";
 import { backgroundCaptureStream, createBackgroundCapture } from "./background-capture.ts";
 import { CLAUDE_CODE_PROVIDER } from "./claude-code/constants.ts";
+import { OPENCODE_PROVIDER } from "./opencode/constants.ts";
 import { ANTIGRAVITY_PROVIDER } from "./antigravity/constants.ts";
 import { createAppAgent } from "./app-agent.ts";
 import type { AcpFrontendOptions, RunAcpBinary } from "./antigravity/acp-agent.ts";
@@ -169,7 +170,7 @@ export async function streamSideAnswer(opts: {
 	// OpenCode Go rejects requests without `x-opencode-session`; pi-ai derives
 	// it from this option. Claude Code treats it as a live process to resume,
 	// which a side question must never do.
-	const sessionId = opts.chatId && opts.engine.model.provider !== CLAUDE_CODE_PROVIDER && opts.engine.model.provider !== ANTIGRAVITY_PROVIDER ? opts.chatId : undefined;
+	const sessionId = opts.chatId && opts.engine.model.provider !== CLAUDE_CODE_PROVIDER && opts.engine.model.provider !== ANTIGRAVITY_PROVIDER && opts.engine.model.provider !== OPENCODE_PROVIDER ? opts.chatId : undefined;
 	try {
 		if (opts.engine.model.provider === ANTIGRAVITY_PROVIDER) {
 			// Only the durable host side-thread path can continue an existing

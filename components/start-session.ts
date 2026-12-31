@@ -6,7 +6,12 @@ interface SessionCreation {
 	/** practice, or a plugin session kind's full id (stage C). */
 	kind?: "practice" | `${string}:${string}`;
 	graphContext?: { propositions: readonly { id: string; name: string; statement: string }[] };
+	/** Teach/practice: the learner's repository, checked by the server. */
+	repo?: { path: string; task?: string };
 }
+
+/** The server refused the attached repository folder; `message` says why. */
+export class RepoRefusal extends Error {}
 
 /** Per source-composer instance. Retain a successful creation if storage
  * fails, so an unchanged retry does not create another empty session.
@@ -27,7 +32,11 @@ export class SessionStarter {
 				body: JSON.stringify(body),
 				signal,
 			});
-			if (!res.ok) throw new Error(OPENING_PROMPT_FAILURE);
+			if (!res.ok) {
+				const refusal = await res.json().catch(() => null) as { code?: unknown; error?: unknown } | null;
+				if (refusal?.code === "repo-invalid" && typeof refusal.error === "string") throw new RepoRefusal(refusal.error);
+				throw new Error(OPENING_PROMPT_FAILURE);
+			}
 			const result = await res.json() as { id?: unknown };
 			// The server may finish creation after the caller has left. It no
 			// longer owns a handoff, even if the late response was successful.

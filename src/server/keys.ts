@@ -57,6 +57,8 @@ import { isSubscriptionProvider, subscriptionConnected } from "../agent/subscrip
 import { customProviderAvailable, installCustomProviderSource } from "./custom-provider.ts";
 import { claudeCodeAvailable } from "./claude-code-config.ts";
 import { CLAUDE_CODE_PROVIDER } from "../agent/claude-code/constants.ts";
+import { OPENCODE_PROVIDER } from "../agent/opencode/constants.ts";
+import { openCodeAvailable } from "./opencode-config.ts";
 import { antigravityAvailable } from "./antigravity-config.ts";
 import { ANTIGRAVITY_PROVIDER } from "../agent/antigravity/constants.ts";
 import { CUSTOM_AUTH_BINDING, customBindingMatches } from "../core/custom-provider-auth.ts";
@@ -229,6 +231,7 @@ export function providerKeyPresent(provider: string): boolean {
 	// discovered model list. Neither constitutes a quota/billing verdict.
 	if (provider === CLAUDE_CODE_PROVIDER) return claudeCodeAvailable();
 	if (provider === ANTIGRAVITY_PROVIDER) return antigravityAvailable();
+	if (provider === OPENCODE_PROVIDER) return openCodeAvailable();
 	if (isSubscriptionProvider(provider)) return subscriptionConnected(provider);
 	return !ordinaryProviderKeyMissing(provider);
 }

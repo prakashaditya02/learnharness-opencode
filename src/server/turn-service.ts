@@ -127,14 +127,14 @@ export function triggerExtraction(
 	chunkTokens: number,
 	canUseRecord?: (record: ChatRecord) => boolean,
 	sessionSignal?: AbortSignal,
-): void {
+): Promise<unknown> | undefined {
 	if (process.env.NODE_ENV === "test") return;
 	try {
 		const record = deps.chatStore.getChat(chatId);
 		if (!record || canUseRecord?.(record) === false) return;
 		const covered = coverageOf(record.messages, deps.coverage.read(), chatId);
 		if (covered.uncoveredTokens < chunkTokens) return;
-		void extraction.runExtraction(chatId, canUseRecord, sessionSignal).catch((err) => {
+		return extraction.runExtraction(chatId, canUseRecord, sessionSignal).catch((err) => {
 			// BYOK (owner, 2026-09-22) + key presence (provider-key interlude,
 			// 2026-09-25): an unconfigured OR keyless write channel SKIPS (the
 			// coverage ledger keeps the messages uncovered — the next trigger

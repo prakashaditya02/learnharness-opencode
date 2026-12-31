@@ -7,6 +7,7 @@ import { hasNoBoundRecord, isNativeSessionKind } from "../core/session-kinds.ts"
 import { cleanupChatCoverage, type CoverageCleanup } from "./chat-coverage-cleanup.ts";
 import { deletionPending, reserveChatDeletion, type ChatDeletionReservation } from "./chat-deletion-reservation.ts";
 import { graphRevision } from "./graph.ts";
+import { forgetEvidenceOfChats } from "./learner-evidence.ts";
 import { discardChatDeliveries } from "./jobs.ts";
 import { chatRecordTarget, type ChatRecordTarget } from "./record-kinds.ts";
 import { runRecordHook, withRecordLock } from "./record-lock.ts";
@@ -227,6 +228,11 @@ export function deleteReservedChatRecord(chat: SavedChatRecord, reservation: Cha
 		throw new Error("Could not remove the selected session record");
 	}
 	entry.source = "deleted";
+	try {
+		forgetEvidenceOfChats(stores.evidenceStore, new Set([chat.id]));
+	} catch (err) {
+		console.error(`[deletion] could not drop learner evidence for ${chat.id}:`, err);
+	}
 	// Retire local ownership only after a real unlink. Native CLI history is not application data.
 	void closeLiveAcpSession(chat.id);
 	discardChatDeliveries(chat.id);

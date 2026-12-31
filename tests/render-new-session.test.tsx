@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { DraftShell, startDraftSession } from "../components/new-session.tsx";
 import { clearOpeningPrompt, readOpeningPrompt, OPENING_PROMPT_FAILURE } from "../components/opening-prompt.ts";
+import { RepoRefusal, SessionStarter } from "../components/start-session.ts";
+import { RepoAttachControl } from "../components/repo-attach-control.tsx";
+import { RepoContextCard } from "../components/repo-context-card.tsx";
 
 const originalStorage = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
 beforeEach(() => {
@@ -275,5 +278,54 @@ describe("the practice draft (?mode=practice, 2026-10-04)", () => {
 		}) as unknown as typeof fetch;
 		await startDraftSession("orbital mechanics", f);
 		assert.deepEqual(body, { title: "orbital mechanics" });
+	});
+});
+
+describe("repository attachment on the draft", () => {
+	const repo = { path: "/home/me/oss/llvm/clang", task: "Learn QualType" };
+	it("teach and practice creations carry the repository; plugin kinds never do", async () => {
+		const { f, calls } = fakeFetch("c_repo");
+		await startDraftSession("QualType", f, undefined, undefined, new SessionStarter(), undefined, [], undefined, false, repo);
+		await startDraftSession("Practice QualType", f, "practice", [], new SessionStarter(), undefined, [], undefined, true, repo);
+		await startDraftSession("Plugin", f, "fixture:lesson", [], new SessionStarter(), undefined, [], undefined, false, repo);
+		assert.deepEqual(calls.map((call) => call.body), [
+			{ title: "QualType", repo },
+			{ title: "Practice QualType", kind: "practice", repo },
+			{ title: "Plugin", kind: "fixture:lesson" },
+		]);
+	});
+
+	it("a refused folder surfaces the server's reason instead of the generic failure", async () => {
+		const f = (async () => new Response(JSON.stringify({ error: "The repository folder does not exist: /nope", code: "repo-invalid" }), { status: 400 })) as typeof fetch;
+		await assert.rejects(startDraftSession("x", f, undefined, undefined, new SessionStarter(), undefined, [], undefined, false, { path: "/nope" }),
+			(error: unknown) => error instanceof RepoRefusal && error.message === "The repository folder does not exist: /nope");
+	});
+
+	it("the control shows the attached folder's name with Clear, and the refusal reason", () => {
+		const attached = renderToStaticMarkup(<RepoAttachControl value={repo} onChange={() => {}} />);
+		assert.ok(attached.includes(">clang<"));
+		assert.ok(attached.includes('data-testid="repo-attach-clear"'));
+		const empty = renderToStaticMarkup(<RepoAttachControl value={null} onChange={() => {}} />);
+		assert.ok(empty.includes(">Repository<") || empty.includes("Repository</"));
+		assert.ok(!empty.includes("repo-attach-clear"));
+	});
+
+	it("the transcript card is collapsed to name, branch and change count", () => {
+		const html = renderToStaticMarkup(<RepoContextCard data={{ root: "/home/me/oss/llvm/clang", takenAt: "", git: { root: "/home/me/oss/llvm", branch: "main", changes: [{ status: " M", path: "clang/a.cpp" }], moreChanges: 2 } }} />);
+		assert.ok(html.includes("clang · main · 3 changed"));
+		assert.ok(!html.includes("repo-context-body"));
+		const plain = renderToStaticMarkup(<RepoContextCard data={{ root: "/home/me/notes", takenAt: "" }} />);
+		assert.ok(plain.includes("notes · not a git repository"));
+	});
+});
+
+describe("the engineering hand-off on the repository card", () => {
+	it("shows the way back with the reopen command, even collapsed", () => {
+		const html = renderToStaticMarkup(<RepoContextCard data={{ root: "/home/me/oss/clippy", takenAt: "",
+			engineering: { opencodeSessionId: "ses_abcdef123", directory: "/home/me/oss/clippy", title: "Fix lint", summary: "s" } }} />);
+		assert.ok(html.includes('data-testid="repo-context-back"'));
+		assert.ok(html.includes("cd /home/me/oss/clippy &amp;&amp; opencode -s ses_abcdef123"));
+		assert.ok(html.includes("Fix lint"));
+		assert.ok(!renderToStaticMarkup(<RepoContextCard data={{ root: "/x", takenAt: "" }} />).includes("repo-context-back"));
 	});
 });
