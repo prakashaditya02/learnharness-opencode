@@ -27,7 +27,11 @@ This version connects it to the work you are doing. You are deep in a codebase w
 
 ## Run it in your browser
 
-You need **Node 26**, **git**, and a native build environment (on Linux, `build-essential` and Python 3; on macOS, the Xcode command line tools). For the OpenCode features, install [OpenCode](https://opencode.ai) and sign in there.
+For the OpenCode features, install [OpenCode](https://opencode.ai) and sign in there first.
+
+### macOS and Linux
+
+You need **Node 26**, **git**, and a native build environment (on Linux, `build-essential` and Python 3; on macOS, the Xcode command line tools).
 
 ```bash
 git clone https://github.com/prakashaditya02/learnharness-opencode.git
@@ -38,10 +42,31 @@ npm run build
 npm start          # open http://localhost:3000
 ```
 
-Then choose your models (**Set up your providers** above the composer):
+### On Windows
+
+The same commands work in PowerShell. You need [Node 26](https://nodejs.org) and [Git for Windows](https://git-scm.com/download/win). If `npm ci` stops with a native build error, install the [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the **Desktop development with C++** workload, plus Python 3, then run `npm ci` again.
+
+```powershell
+git clone https://github.com/prakashaditya02/learnharness-opencode.git
+cd learnharness-opencode
+npm ci
+npm run plugins:setup
+npm run build
+npm start          # open http://localhost:3000
+```
+
+To keep your data somewhere else, set the variable before starting: `$env:LH_DATA_DIR = "D:\learnharness-data"; npm start`.
+
+The OpenCode provider, repository sessions, and the understanding record are written to be cross-platform but have not been tested on Windows yet. `/learn` uses bash syntax (`$PWD`, a heredoc), so it only works when OpenCode's shell is bash, such as Git Bash, and the **Back to engineering** command needs PowerShell 7 or bash for `&&` (in Windows PowerShell 5.1, run the `cd` and `opencode -s` parts separately). For the full OpenCode workflow on Windows today, run both LearnHarness and OpenCode inside [WSL](https://learn.microsoft.com/windows/wsl/install) and follow the Linux steps above.
+
+### Choose your models
+
+Open http://localhost:3000 and press **Set up your providers** above the composer:
 
 - **With OpenCode:** turn on **Settings → Providers → External CLI → OpenCode**, then pick OpenCode models for **Strong**, **Cheap**, and **Vision**. No API keys are needed; OpenCode handles sign-in and billing.
 - **Without OpenCode:** everything upstream supports still works: provider API keys, an installed Claude Code CLI, or a custom OpenAI-compatible endpoint, including a local model server. See [Getting started](docs/getting-started.md).
+
+### Where your data lives
 
 Your chats, graph, and settings are stored in `data/` inside the folder (set `LH_DATA_DIR` to keep them elsewhere). The server listens on `localhost` only and has no login; see [development](docs/development.md#other-devices-on-your-network) before opening it to other devices. After pulling changes, run `npm run build` again before `npm start`.
 

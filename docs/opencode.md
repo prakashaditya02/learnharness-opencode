@@ -80,6 +80,7 @@ The records are plain JSONL files beside the graph: `graph/evidence.jsonl`, `gra
 ## Limits
 
 - `/learn` works with browser mode only, not the desktop app.
+- Windows is untested for the OpenCode features. `/learn` uses bash syntax (`$PWD`, a heredoc) and works only when OpenCode's shell is bash, such as Git Bash. The **Back to engineering** command uses `&&`, which needs PowerShell 7 or bash; in Windows PowerShell 5.1, run its `cd` and `opencode -s` parts separately. Running LearnHarness and OpenCode inside WSL avoids both.
 - The evidence judge's model usage is not yet counted in the graph's cost display.
 - Evidence waits for extraction: in a short session, press **Extract** in the session's extraction-coverage popover if you want it judged before the extraction threshold is reached.
 
@@ -92,4 +93,5 @@ The records are plain JSONL files beside the graph: `graph/evidence.jsonl`, `gra
 | `Free usage limit reached` | OpenCode's free-tier limit; pick another model or wait. |
 | `/learn` says LearnHarness is not reachable | Start LearnHarness in browser mode, or set `LEARNHARNESS_URL`. |
 | `/learn` refused the session | The message names the reason, for example a folder that no longer exists. |
+| `/learn` fails on Windows with a syntax error | OpenCode's shell is not bash. Use Git Bash as OpenCode's shell, or run both apps in WSL. |
 | Stray "LearnHarness tutor" sessions in OpenCode | **Clean up tutor sessions** in the OpenCode settings. |
