@@ -38,7 +38,7 @@ export interface EvidenceRunStats { applications: number; judged: number; eviden
 
 const newId = (prefix: string) => () => `${prefix}_${randomBytes(8).toString("hex")}`;
 const isFileOnDisk = (absolute: string) => {
-	try { return fs.statSync(absolute).isFile(); } catch { return false; }
+	try { return fs.statSync(/* turbopackIgnore: true */ absolute).isFile(); } catch { return false; }
 };
 
 export async function runLearnerEvidence(deps: EvidenceRunDeps, chatId: string, signal?: AbortSignal): Promise<EvidenceRunStats> {

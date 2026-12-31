@@ -65,8 +65,8 @@ export const OPENCODE_MANAGED_METADATA = { learnharness: "tutor" } as const;
  * AGENTS.md, skills, or MCP servers into tutor sessions. Repository access
  * goes through LearnHarness's own guarded file tools instead. */
 export function openCodeRuntimeDirectory(): string {
-	const directory = join(tmpdir(), "learnharness-opencode-runtime");
-	mkdirSync(directory, { recursive: true, mode: 0o700 });
+	const directory = join(/* turbopackIgnore: true */ tmpdir(), "learnharness-opencode-runtime");
+	mkdirSync(/* turbopackIgnore: true */ directory, { recursive: true, mode: 0o700 });
 	return directory;
 }
 

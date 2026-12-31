@@ -38,15 +38,15 @@ You are the model runtime for LearnHarness, a tutoring application. Your complet
 `;
 
 export function openCodeAgentFile(): string {
-	const config = process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), ".config");
-	return join(config, "opencode", "agents", `${OPENCODE_AGENT_ID}.md`);
+	const config = process.env.XDG_CONFIG_HOME?.trim() || join(/* turbopackIgnore: true */ homedir(), ".config");
+	return join(/* turbopackIgnore: true */ config, "opencode", "agents", `${OPENCODE_AGENT_ID}.md`);
 }
 
 /** Writes only a missing file. A changed file is reported, never overwritten. */
 export function ensureOpenCodeAgentFile(file = openCodeAgentFile()): boolean {
-	if (existsSync(file)) return readFileSync(file, "utf8") === OPENCODE_AGENT_FILE_CONTENT;
-	mkdirSync(join(file, ".."), { recursive: true });
-	writeFileSync(file, OPENCODE_AGENT_FILE_CONTENT, { mode: 0o600 });
+	if (existsSync(/* turbopackIgnore: true */ file)) return readFileSync(/* turbopackIgnore: true */ file, "utf8") === OPENCODE_AGENT_FILE_CONTENT;
+	mkdirSync(join(/* turbopackIgnore: true */ file, ".."), { recursive: true });
+	writeFileSync(/* turbopackIgnore: true */ file, OPENCODE_AGENT_FILE_CONTENT, { mode: 0o600 });
 	return true;
 }
 
